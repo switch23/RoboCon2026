@@ -1,10 +1,10 @@
 import unittest
 from threading import Event
 
-from event_queue import ActiveEvent, EventQueue, IdlingEvent
+from event_queue import ActiveEvent, EventQueue, IdlingEvent, StopEvent
 from polling import PollingLoop
 from state_machine import StateMachine
-from state_machine.state import Level0State, Level1State, Level2State
+from state_machine.state import Level0State, Level1State, Level2State, StopState
 
 
 class PollingLoopTests(unittest.TestCase):
@@ -36,6 +36,35 @@ class PollingLoopTests(unittest.TestCase):
 
         self.assertIsNone(loop.poll_once())
         self.assertIsInstance(state_machine.current_state, Level0State)
+
+    def test_poll_once_routes_stop_event_to_stop_state(self) -> None:
+        event_queue = EventQueue()
+        state_machine = StateMachine()
+        loop = PollingLoop(
+            event_queue,
+            state_machine,
+            poll_interval_seconds=0.001,
+        )
+        event_queue.enqueue(StopEvent())
+
+        state = loop.poll_once()
+
+        self.assertIsInstance(state, StopState)
+        self.assertIs(state_machine.current_state, state)
+
+    def test_second_queued_stop_event_resumes_at_level_zero(self) -> None:
+        event_queue = EventQueue()
+        state_machine = StateMachine()
+        loop = PollingLoop(
+            event_queue,
+            state_machine,
+            poll_interval_seconds=0.001,
+        )
+        event_queue.enqueue(StopEvent())
+        event_queue.enqueue(StopEvent())
+
+        self.assertIsInstance(loop.poll_once(), StopState)
+        self.assertIsInstance(loop.poll_once(), Level0State)
 
     def test_run_dispatches_events_until_stop_event_is_set(self) -> None:
         event_queue = EventQueue()

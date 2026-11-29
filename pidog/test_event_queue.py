@@ -6,6 +6,7 @@ from event_queue import (
     ActivityEventProducer,
     EventQueue,
     IdlingEvent,
+    StopEvent,
 )
 
 
@@ -28,6 +29,14 @@ class EventQueueTests(unittest.TestCase):
     def test_rejects_unsupported_event_types(self) -> None:
         with self.assertRaises(TypeError):
             EventQueue().enqueue(object())
+
+    def test_enqueues_stop_event(self) -> None:
+        event_queue = EventQueue()
+        stop_event = StopEvent()
+
+        event_queue.enqueue(stop_event)
+
+        self.assertIs(event_queue.dequeue(timeout=0), stop_event)
 
 
 class ActivityEventProducerTests(unittest.TestCase):

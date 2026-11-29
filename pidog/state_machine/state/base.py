@@ -1,5 +1,9 @@
 from typing import ClassVar
 
 
-class InactivityState:
+class State:
+    pass
+
+
+class InactivityState(State):
     level: ClassVar[int]

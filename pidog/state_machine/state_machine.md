@@ -16,16 +16,24 @@ stateDiagram-v2
     Level1State --> Level0State: ActiveEvent
     Level2State --> Level0State: ActiveEvent
     Level3State --> Level0State: ActiveEvent
+    Level0State --> StopState: StopEvent
+    Level1State --> StopState: StopEvent
+    Level2State --> StopState: StopEvent
+    Level3State --> StopState: StopEvent
+    StopState --> Level0State: 再度StopEvent
 ```
 
-各状態クラスは怒りレベルを示す`level`を公開します。`IdlingEvent`ごとに
+Level0〜3の各状態は怒りレベルを示す`level`を公開します。`IdlingEvent`ごとに
 1段階上がり、Level3で止まります。`ActiveEvent`でLevel0に戻ります。
+`StopEvent`は通常状態から`StopState`へ遷移します。停止中に再度`StopEvent`を受け取ると
+Level0Stateへ復帰します。停止中の`ActiveEvent`と`IdlingEvent`では状態を維持します。
 初期状態はLevel0です。イベントの発生時刻として`time.monotonic()`基準の値が記録されますが、
 状態マシンは時間を判定せず、その時刻も遷移に使いません。
 
 `ActivityEventProducer.observe(is_active, timestamp=None)`は、活動検知結果を定期的に受け取ります。
 活動中は状態変化時だけ`ActiveEvent`を積み、アイドリング中は5秒ごとに`IdlingEvent`を積みます。
-実際の人の動きの検知はこのクラスの範囲外で、呼び出し側が行います。
+`TouchStopEventProducer`は頭部のデュアルタッチ入力を監視し、タッチ開始時に`StopEvent`を一度積みます。
+タッチ解除後の次のタッチで再度イベントを積みます。
 
 状態遷移だけではPiDogの動作は実行されません。動作を接続する際は、公式サンプル
 [`4_response.py`](../../pidog-sample/examples/4_response.py) にある怒りの音声

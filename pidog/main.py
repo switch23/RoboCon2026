@@ -1,16 +1,24 @@
-from threading import Event
+from threading import Event, Thread
 
-from event_queue import EventQueue
+from event_queue import EventQueue, TouchStopEventProducer
+from pidog import Pidog
 from polling import PollingLoop
 from state_machine import StateMachine
+from state_machine.state import State
+from sensor import DualTouchSensor
 
 
 def main() -> None:
+    dog = Pidog()
     event_queue = EventQueue()
     state_machine = StateMachine()
+    touch_producer = TouchStopEventProducer(
+        touch_sensor=DualTouchSensor(dog),
+        event_queue=event_queue,
+    )
 
-    def report_state(state) -> None:
-        print(f"Current state: Level{state.level}")
+    def report_state(state: State) -> None:
+        print(f"Current state: {type(state).__name__}")
 
     poller = PollingLoop(
         event_queue=event_queue,
@@ -18,12 +26,23 @@ def main() -> None:
         on_state=report_state,
     )
     stop_event = Event()
+    touch_thread = Thread(
+        target=touch_producer.run,
+        args=(stop_event,),
+        daemon=True,
+    )
 
     try:
-        print("Waiting for activity events. Press Ctrl+C to stop.")
+        print("Touch PiDog's head to enter StopState. Press Ctrl+C to quit.")
+        touch_thread.start()
         poller.run(stop_event)
     except KeyboardInterrupt:
         stop_event.set()
+    finally:
+        stop_event.set()
+        if touch_thread.is_alive():
+            touch_thread.join()
+        dog.close()
 
 
 if __name__ == "__main__":

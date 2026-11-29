@@ -1,12 +1,13 @@
 import unittest
 
-from event_queue import ActiveEvent, EventQueue, IdlingEvent
+from event_queue import ActiveEvent, EventQueue, IdlingEvent, StopEvent
 from state_machine import StateMachine
 from state_machine.state import (
     Level0State,
     Level1State,
     Level2State,
     Level3State,
+    StopState,
 )
 
 
@@ -47,6 +48,33 @@ class StateMachineTests(unittest.TestCase):
     def test_rejects_unsupported_events(self) -> None:
         with self.assertRaises(TypeError):
             StateMachine().handle_event(object())
+
+    def test_stop_event_transitions_from_every_inactivity_state(self) -> None:
+        for idling_events in range(4):
+            with self.subTest(idling_events=idling_events):
+                state_machine = StateMachine()
+                for _ in range(idling_events):
+                    state_machine.handle_event(IdlingEvent())
+
+                state = state_machine.handle_event(StopEvent())
+
+                self.assertIsInstance(state, StopState)
+                self.assertNotIsInstance(state, Level0State)
+
+    def test_stop_state_ignores_activity_events(self) -> None:
+        state_machine = StateMachine()
+        state_machine.handle_event(StopEvent())
+
+        self.assertIsInstance(state_machine.handle_event(ActiveEvent()), StopState)
+        self.assertIsInstance(state_machine.handle_event(IdlingEvent()), StopState)
+
+    def test_second_stop_event_resumes_at_level_zero(self) -> None:
+        state_machine = StateMachine()
+        state_machine.handle_event(StopEvent())
+
+        state = state_machine.handle_event(StopEvent())
+
+        self.assertIsInstance(state, Level0State)
 
 
 if __name__ == "__main__":

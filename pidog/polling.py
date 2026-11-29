@@ -5,7 +5,7 @@ from typing import Callable
 
 from event_queue import EventQueue
 from state_machine import StateMachine
-from state_machine.state import InactivityState
+from state_machine.state import State
 
 
 class PollingLoop:
@@ -13,7 +13,7 @@ class PollingLoop:
         self,
         event_queue: EventQueue,
         state_machine: StateMachine,
-        on_state: Callable[[InactivityState], None] | None = None,
+        on_state: Callable[[State], None] | None = None,
         poll_interval_seconds: float = 0.1,
     ) -> None:
         if not isfinite(poll_interval_seconds) or poll_interval_seconds <= 0:
@@ -24,7 +24,7 @@ class PollingLoop:
         self._on_state = on_state
         self._poll_interval_seconds = poll_interval_seconds
 
-    def poll_once(self) -> InactivityState | None:
+    def poll_once(self) -> State | None:
         try:
             event = self._event_queue.dequeue(timeout=self._poll_interval_seconds)
         except Empty:

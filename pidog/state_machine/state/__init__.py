@@ -1,8 +1,9 @@
-from .base import InactivityState
+from .base import InactivityState, State
 from .level0_state import Level0State
 from .level1_state import Level1State
 from .level2_state import Level2State
 from .level3_state import Level3State
+from .stop_state import StopState
 
 __all__ = [
     "InactivityState",
@@ -10,4 +11,6 @@ __all__ = [
     "Level1State",
     "Level2State",
     "Level3State",
+    "State",
+    "StopState",
 ]
