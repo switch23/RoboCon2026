@@ -25,7 +25,7 @@ class StateMachine:
     }
 
     def __init__(self) -> None:
-        self._current_state: State = Level0State()
+        self._current_state: State = StopState()
 
     @property
     def current_state(self) -> State:

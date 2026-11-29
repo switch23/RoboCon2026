@@ -21,6 +21,8 @@ class StateMachineTests(unittest.TestCase):
     def test_idling_events_advance_state_and_saturate_at_level_three(self) -> None:
         state_machine = StateMachine()
 
+        self.assertIsInstance(state_machine.current_state, StopState)
+        state_machine.handle_event(StopEvent())
         self.assertIsInstance(state_machine.current_state, Level0State)
         self.assertIsInstance(state_machine.handle_event(IdlingEvent()), Level1State)
         self.assertIsInstance(state_machine.handle_event(IdlingEvent()), Level2State)
@@ -29,6 +31,7 @@ class StateMachineTests(unittest.TestCase):
 
     def test_active_event_resets_state_to_level_zero(self) -> None:
         state_machine = StateMachine()
+        state_machine.handle_event(StopEvent())
         for _ in range(3):
             state_machine.handle_event(IdlingEvent())
 
@@ -39,8 +42,10 @@ class StateMachineTests(unittest.TestCase):
     def test_external_queue_can_deliver_events_to_state_machine(self) -> None:
         event_queue = EventQueue()
         state_machine = StateMachine()
+        event_queue.enqueue(StopEvent())
         event_queue.enqueue(IdlingEvent())
 
+        state_machine.handle_event(event_queue.dequeue(timeout=0))
         state = state_machine.handle_event(event_queue.dequeue(timeout=0))
 
         self.assertIsInstance(state, Level1State)
@@ -53,6 +58,7 @@ class StateMachineTests(unittest.TestCase):
         for idling_events in range(4):
             with self.subTest(idling_events=idling_events):
                 state_machine = StateMachine()
+                state_machine.handle_event(StopEvent())
                 for _ in range(idling_events):
                     state_machine.handle_event(IdlingEvent())
 
@@ -63,13 +69,15 @@ class StateMachineTests(unittest.TestCase):
 
     def test_stop_state_ignores_activity_events(self) -> None:
         state_machine = StateMachine()
-        state_machine.handle_event(StopEvent())
 
         self.assertIsInstance(state_machine.handle_event(ActiveEvent()), StopState)
         self.assertIsInstance(state_machine.handle_event(IdlingEvent()), StopState)
 
     def test_second_stop_event_resumes_at_level_zero(self) -> None:
         state_machine = StateMachine()
+        self.assertIsInstance(state_machine.current_state, StopState)
+        state_machine.handle_event(StopEvent())
+        self.assertIsInstance(state_machine.current_state, Level0State)
         state_machine.handle_event(StopEvent())
 
         state = state_machine.handle_event(StopEvent())

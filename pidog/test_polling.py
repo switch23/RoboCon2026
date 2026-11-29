@@ -19,12 +19,16 @@ class PollingLoopTests(unittest.TestCase):
             poll_interval_seconds=0.001,
         )
 
+        event_queue.enqueue(StopEvent())
         event_queue.enqueue(IdlingEvent())
+        loop.poll_once()
         state = loop.poll_once()
 
         self.assertIsInstance(state, Level1State)
         self.assertIs(state_machine.current_state, state)
-        self.assertEqual(reported_states, [state])
+        self.assertEqual(len(reported_states), 2)
+        self.assertIsInstance(reported_states[0], Level0State)
+        self.assertIs(reported_states[1], state)
 
     def test_poll_once_returns_none_when_queue_is_empty(self) -> None:
         state_machine = StateMachine()
@@ -35,7 +39,7 @@ class PollingLoopTests(unittest.TestCase):
         )
 
         self.assertIsNone(loop.poll_once())
-        self.assertIsInstance(state_machine.current_state, Level0State)
+        self.assertIsInstance(state_machine.current_state, StopState)
 
     def test_poll_once_routes_stop_event_to_stop_state(self) -> None:
         event_queue = EventQueue()
@@ -46,7 +50,9 @@ class PollingLoopTests(unittest.TestCase):
             poll_interval_seconds=0.001,
         )
         event_queue.enqueue(StopEvent())
+        event_queue.enqueue(StopEvent())
 
+        loop.poll_once()
         state = loop.poll_once()
 
         self.assertIsInstance(state, StopState)
@@ -62,7 +68,9 @@ class PollingLoopTests(unittest.TestCase):
         )
         event_queue.enqueue(StopEvent())
         event_queue.enqueue(StopEvent())
+        event_queue.enqueue(StopEvent())
 
+        self.assertIsInstance(loop.poll_once(), Level0State)
         self.assertIsInstance(loop.poll_once(), StopState)
         self.assertIsInstance(loop.poll_once(), Level0State)
 
@@ -72,22 +80,23 @@ class PollingLoopTests(unittest.TestCase):
         stop_event = Event()
         reported_states = []
 
-        def stop_after_first_event(state) -> None:
+        def stop_after_level_one(state) -> None:
             reported_states.append(state)
-            if len(reported_states) == 1:
+            if isinstance(state, Level1State):
                 stop_event.set()
 
+        event_queue.enqueue(StopEvent())
         event_queue.enqueue(IdlingEvent())
         event_queue.enqueue(ActiveEvent())
         loop = PollingLoop(
             event_queue,
             state_machine,
-            on_state=stop_after_first_event,
+            on_state=stop_after_level_one,
             poll_interval_seconds=0.001,
         )
         loop.run(stop_event)
 
-        self.assertEqual(len(reported_states), 1)
+        self.assertEqual(len(reported_states), 2)
         self.assertIsInstance(state_machine.current_state, Level1State)
         self.assertIsInstance(event_queue.dequeue(timeout=0), ActiveEvent)
 

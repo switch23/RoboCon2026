@@ -33,7 +33,7 @@ def main() -> None:
     )
 
     try:
-        print("Touch PiDog's head to enter StopState. Press Ctrl+C to quit.")
+        print("Touch PiDog's head to resume from StopState or stop again. Press Ctrl+C to quit.")
         touch_thread.start()
         poller.run(stop_event)
     except KeyboardInterrupt:

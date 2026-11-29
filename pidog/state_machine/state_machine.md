@@ -8,7 +8,8 @@
 
 ```mermaid
 stateDiagram-v2
-    [*] --> Level0State: 開始
+    [*] --> StopState: 開始
+    StopState --> Level0State: StopEvent（復帰タッチ）
     Level0State --> Level1State: IdlingEvent
     Level1State --> Level2State: IdlingEvent
     Level2State --> Level3State: IdlingEvent
@@ -23,11 +24,12 @@ stateDiagram-v2
     StopState --> Level0State: 再度StopEvent
 ```
 
+初期状態はLevel0とは別の`StopState`です。`StopEvent`で停止状態とLevel0Stateを切り替えます。
 Level0〜3の各状態は怒りレベルを示す`level`を公開します。`IdlingEvent`ごとに
 1段階上がり、Level3で止まります。`ActiveEvent`でLevel0に戻ります。
 `StopEvent`は通常状態から`StopState`へ遷移します。停止中に再度`StopEvent`を受け取ると
 Level0Stateへ復帰します。停止中の`ActiveEvent`と`IdlingEvent`では状態を維持します。
-初期状態はLevel0です。イベントの発生時刻として`time.monotonic()`基準の値が記録されますが、
+イベントの発生時刻として`time.monotonic()`基準の値が記録されますが、
 状態マシンは時間を判定せず、その時刻も遷移に使いません。
 
 `ActivityEventProducer.observe(is_active, timestamp=None)`は、活動検知結果を定期的に受け取ります。
