@@ -1,51 +1,29 @@
 from threading import Event
-from time import monotonic
 
-from polling import PollingLoop, SensorSnapshot
-from sensor import (
-    DualTouchSensor,
-    ImuSensor,
-    SoundDirectionSensor,
-    UltrasonicSensor,
-)
-
-POLL_INTERVAL_SECONDS = 0.05
-REPORT_INTERVAL_SECONDS = 1.0
+from event_queue import EventQueue
+from polling import PollingLoop
+from state_machine import StateMachine
 
 
 def main() -> None:
-    from pidog import Pidog
+    event_queue = EventQueue()
+    state_machine = StateMachine()
 
-    dog = Pidog()
-    sensors = (
-        UltrasonicSensor(dog),
-        DualTouchSensor(dog),
-        ImuSensor(dog),
-        SoundDirectionSensor(dog),
-    )
-    last_reported_at = 0.0
-
-    def report(snapshot: SensorSnapshot) -> None:
-        nonlocal last_reported_at
-        if snapshot.timestamp - last_reported_at < REPORT_INTERVAL_SECONDS:
-            return
-        last_reported_at = snapshot.timestamp
-        print(dict(snapshot.values))
+    def report_state(state) -> None:
+        print(f"Current state: Level{state.level}")
 
     poller = PollingLoop(
-        sensors=sensors,
-        on_snapshot=report,
-        interval_seconds=POLL_INTERVAL_SECONDS,
+        event_queue=event_queue,
+        state_machine=state_machine,
+        on_state=report_state,
     )
     stop_event = Event()
 
     try:
-        print("Polling PiDog sensors. Press Ctrl+C to stop.")
+        print("Waiting for activity events. Press Ctrl+C to stop.")
         poller.run(stop_event)
     except KeyboardInterrupt:
         stop_event.set()
-    finally:
-        dog.close()
 
 
 if __name__ == "__main__":
