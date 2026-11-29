@@ -1,50 +1,47 @@
-from threading import Event
-from time import monotonic
+from threading import Event, Thread
 
-from polling import PollingLoop, SensorSnapshot
-from sensor import (
-    DualTouchSensor,
-    ImuSensor,
-    SoundDirectionSensor,
-    UltrasonicSensor,
-)
-
-POLL_INTERVAL_SECONDS = 0.05
-REPORT_INTERVAL_SECONDS = 1.0
+from event_queue import EventQueue, TouchStopEventProducer
+from pidog import Pidog
+from polling import PollingLoop
+from state_machine import StateMachine
+from state_machine.state import State
+from sensor import DualTouchSensor
 
 
 def main() -> None:
-    from pidog import Pidog
-
     dog = Pidog()
-    sensors = (
-        UltrasonicSensor(dog),
-        DualTouchSensor(dog),
-        ImuSensor(dog),
-        SoundDirectionSensor(dog),
+    event_queue = EventQueue()
+    state_machine = StateMachine()
+    touch_producer = TouchStopEventProducer(
+        touch_sensor=DualTouchSensor(dog),
+        event_queue=event_queue,
     )
-    last_reported_at = 0.0
 
-    def report(snapshot: SensorSnapshot) -> None:
-        nonlocal last_reported_at
-        if snapshot.timestamp - last_reported_at < REPORT_INTERVAL_SECONDS:
-            return
-        last_reported_at = snapshot.timestamp
-        print(dict(snapshot.values))
+    def report_state(state: State) -> None:
+        print(f"Current state: {type(state).__name__}")
 
     poller = PollingLoop(
-        sensors=sensors,
-        on_snapshot=report,
-        interval_seconds=POLL_INTERVAL_SECONDS,
+        event_queue=event_queue,
+        state_machine=state_machine,
+        on_state=report_state,
     )
     stop_event = Event()
+    touch_thread = Thread(
+        target=touch_producer.run,
+        args=(stop_event,),
+        daemon=True,
+    )
 
     try:
-        print("Polling PiDog sensors. Press Ctrl+C to stop.")
+        print("Touch PiDog's head to resume from StopState or stop again. Press Ctrl+C to quit.")
+        touch_thread.start()
         poller.run(stop_event)
     except KeyboardInterrupt:
         stop_event.set()
     finally:
+        stop_event.set()
+        if touch_thread.is_alive():
+            touch_thread.join()
         dog.close()
 
 

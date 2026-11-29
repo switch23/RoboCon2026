@@ -1,48 +1,40 @@
-from dataclasses import dataclass
-from time import monotonic
+from math import isfinite
+from queue import Empty
 from threading import Event
-from types import MappingProxyType
-from typing import Callable, Mapping, Sequence
+from typing import Callable
 
-from sensor.base import Sensor
-
-@dataclass(frozen=True)
-class SensorSnapshot:
-    timestamp: float
-    values: Mapping[str, object]
+from event_queue import EventQueue
+from state_machine import StateMachine
+from state_machine.state import State
 
 
 class PollingLoop:
     def __init__(
         self,
-        sensors: Sequence[Sensor],
-        on_snapshot: Callable[[SensorSnapshot], None],
-        interval_seconds: float = 0.05,
+        event_queue: EventQueue,
+        state_machine: StateMachine,
+        on_state: Callable[[State], None] | None = None,
+        poll_interval_seconds: float = 0.1,
     ) -> None:
-        if interval_seconds <= 0:
-            raise ValueError("interval_seconds must be greater than zero")
+        if not isfinite(poll_interval_seconds) or poll_interval_seconds <= 0:
+            raise ValueError("poll_interval_seconds must be finite and greater than zero")
 
-        names = [sensor.name for sensor in sensors]
-        if len(names) != len(set(names)):
-            raise ValueError("sensor names must be unique")
+        self._event_queue = event_queue
+        self._state_machine = state_machine
+        self._on_state = on_state
+        self._poll_interval_seconds = poll_interval_seconds
 
-        self._sensors = tuple(sensors)
-        self._on_snapshot = on_snapshot
-        self._interval_seconds = interval_seconds
+    def poll_once(self) -> State | None:
+        try:
+            event = self._event_queue.dequeue(timeout=self._poll_interval_seconds)
+        except Empty:
+            return None
 
-    def poll_once(self) -> SensorSnapshot:
-        values = {sensor.name: sensor.read() for sensor in self._sensors}
-        snapshot = SensorSnapshot(
-            timestamp=monotonic(),
-            values=MappingProxyType(values),
-        )
-        self._on_snapshot(snapshot)
-        return snapshot
+        state = self._state_machine.handle_event(event)
+        if self._on_state is not None:
+            self._on_state(state)
+        return state
 
     def run(self, stop_event: Event) -> None:
         while not stop_event.is_set():
-            started_at = monotonic()
             self.poll_once()
-            remaining = self._interval_seconds - (monotonic() - started_at)
-            if remaining > 0:
-                stop_event.wait(remaining)
