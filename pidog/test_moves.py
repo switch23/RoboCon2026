@@ -9,10 +9,20 @@ from moves._common import CROUCH_COORDS, LUNGE_COORDS
 
 
 class FakeLed:
+    """SunFounderの rgb_strip.set_mode と同じく、使えない色名・スタイルを弾く。"""
+
+    COLORS = {"white", "black", "red", "yellow", "green", "blue", "cyan", "magenta", "pink"}
+    STYLES = {"monochromatic", "breath", "boom", "bark", "speak", "listen"}
+
     def __init__(self) -> None:
         self.modes: list[tuple[str, str]] = []
 
     def set_mode(self, style="breath", color="white", bps=1, brightness=1) -> None:
+        if style not in self.STYLES:
+            raise ValueError(f"invalid LED style: {style}")
+        is_hex = color.startswith("#") and len(color) == 7
+        if color.lower() not in self.COLORS and not is_hex:
+            raise ValueError(f"invalid LED color: {color}")
         self.modes.append((style, color))
 
 
@@ -489,7 +499,7 @@ class StartBarkingTests(unittest.TestCase):
     def test_sets_led_stands_and_glares(self) -> None:
         dog = FakeAngryDog()
         _run_angry(start_barking, dog, loops=1)
-        self.assertEqual(dog.rgb_strip.modes, [("breath", "orange")])
+        self.assertEqual(dog.rgb_strip.modes, [("breath", "#ff8000")])
         self.assertEqual(dog.calls[0], ("do_action", "stand", 1, 80))
         self.assertEqual(dog.calls[1], ("head_move", [[0, 0, -10]], False, 80))
 

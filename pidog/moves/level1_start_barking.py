@@ -14,7 +14,8 @@ from ._common import (
 )
 
 _STAND_SPEED = 80
-_LED = {"style": "breath", "color": "orange", "bps": 1, "brightness": 0.8}
+# 色名はSunFounderの rgb_strip.COLORS にあるものだけ使える（orangeはない）ので、16進で指定する。
+_LED = {"style": "breath", "color": "#ff8000", "bps": 1, "brightness": 0.8}
 # 頭の角度 [yaw, roll, pitch]。少し下げて正面を睨む。
 _HEAD_GLARE = [0, 0, -10]
 _HEAD_BARK = [[0, 0, 15], _HEAD_GLARE]

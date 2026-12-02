@@ -13,7 +13,7 @@
   | レベル | 関数 | 動き | LED |
   |---|---|---|---|
   | 0 | `wag_and_wander` | 尻尾を振って歩き回る | ピンクの呼吸 |
-  | 1 | `start_barking` | その場で睨み、3〜5秒おきにうなる／たまに吠える | オレンジの呼吸 |
+  | 1 | `start_barking` | その場で睨み、3〜5秒おきにうなる／たまに吠える | オレンジ（`#ff8000`）の呼吸 |
   | 2 | `bark_fiercely` | 低く構え、約1秒おきに前のめりで吠える（数回に1回 `angry`） | 赤の `bark` |
   | 3 | `rampage` | その場で暴れる（突進・足踏み・揺さぶり、首振り、尾を振る、吠え続ける）。移動はしない | 赤の `boom` |
 
@@ -51,6 +51,9 @@ def wag_and_wander(dog: WanderDevice, stop_event: Event, *, ...) -> None:
 - `is_legs_done()` と `is_tail_done()` はバッファが空かどうかを返す（ブロックしない）。空になったら次を積む、という形で継続動作を作れる。
 - `legs_move / head_move / tail_move(..., immediately=True)` は、そのバッファを空にしてから追加する。
 - `speak(name, volume)` は効果音（`4_response.py` の `speak('angry')` など）。`rgb_strip.set_mode(...)` はLED。
+  - LEDの色名は `rgb_strip.COLORS` の9色（white black red yellow green blue cyan magenta pink）だけ。
+    それ以外（`orange` など）は `ValueError` になるので `"#ff8000"` のように16進で指定する（実機で発生）。
+    テストの `FakeLed` も同じ検証をする。
   - 再生自体は別スレッドだが、**呼ぶたびに `sudo killall pulseaudio` を同期実行する**ので少し時間がかかる。
     吠えの間隔を短くしすぎると、ループの反応が遅れないか実機で確認する。
   - 停止後も、再生中の音は最後まで鳴る（短い音なので許容している）。
