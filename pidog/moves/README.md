@@ -101,8 +101,12 @@ def wag_and_wander(dog: WanderDevice, stop_event: Event, *, ...) -> None:
 ## 実機確認の手順
 
 自動テストは偽の犬を使うので、実機での動き（転ばないか、速度、止まり方）は人が見て確認する。
-`pidog/try_<動作名>.py` のような、`test_` で始まらない名前のスクリプトを作り（コミット不要）、Raspberry Pi の `pidog/` で
-`sudo python3 try_<動作名>.py 10` のように実行する。最初は脚を浮かせた状態で、その次に床で確認する。
+レベル0〜3は確認用スクリプト [`pidog/try_level0.py`〜`try_level3.py`](../try_level0.py) を用意してある。
+Raspberry Pi の `pidog/` で `sudo python3 try_level2.py 10`（引数は秒数）のように実行する。
+最初は脚を浮かせた状態で、その次に床で確認する。速度などを変えて試すときは、スクリプト内の `MOVE_KWARGS` に引数を入れる。
+
+新しい動作を足したときは、同じ形で `pidog/try_<動作名>.py` を作る（`test_` で始まらない名前にして、自動テストの対象外にする）。
+中身は次のとおり：
 
 ```python
 import sys, time
