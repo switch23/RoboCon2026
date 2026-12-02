@@ -2,13 +2,23 @@
 
 状態ごとにPiDogを動かす「動作関数」を追加するための資料。最初の実装例は
 [level0_wag_and_wander.py](level0_wag_and_wander.py)（レベル0：尻尾を振って歩き回る）。
+怒り動作（頭・音・LEDも使う例）は [level2_bark_fiercely.py](level2_bark_fiercely.py) が読みやすい。
 
 ## 現状と役割分担
 
 - 状態マシン（`state_machine/`）はまだ動作を呼び出していない。ステートマシンとの統合は別の担当者が行う。
 - `moves/` 側の担当は、統合側から呼び出される動作関数を、状態ごとに1関数ずつ用意すること。
-- 実装済み：レベル0 `wag_and_wander`。未実装：レベル1〜3、停止状態など。
-  レベルは「怒り」の度合いを表す（`state_machine/state_machine.md` 参照）。
+- レベルは「怒り」の度合いを表す（`state_machine/state_machine.md` 参照）。実装済み：
+
+  | レベル | 関数 | 動き | LED |
+  |---|---|---|---|
+  | 0 | `wag_and_wander` | 尻尾を振って歩き回る | ピンクの呼吸 |
+  | 1 | `start_barking` | その場で睨み、3〜5秒おきにうなる／たまに吠える | オレンジの呼吸 |
+  | 2 | `bark_fiercely` | 低く構え、約1秒おきに前のめりで吠える（数回に1回 `angry`） | 赤の `bark` |
+  | 3 | `rampage` | その場で暴れる（突進・足踏み・揺さぶり、首振り、尾を振る、吠え続ける）。移動はしない | 赤の `boom` |
+
+- 未実装：停止状態など。
+- 共通部（Protocol、`stop_and_settle`、引数検証、`IntervalTimer`、構えの座標）は [_common.py](_common.py)。
 
 ## 動作関数の約束事（統合担当と合意済み）
 
@@ -22,9 +32,11 @@ def wag_and_wander(dog: WanderDevice, stop_event: Event, *, ...) -> None:
 2. **戻る前に必ず動作を止め、脚が静止するまで待つ。** `try/finally` で、例外のときも止める。
    詳しくは下の「落とし穴1」を参照。
 3. **姿勢を元に戻すのは、次に動かす側の責任。** 各動作は最初に自分で必要な姿勢（`stand` など）をとる。
+   LEDも同じで、各動作は開始時に自分のLEDモードを設定し、終了時には戻さない。
 4. **SunFounderの `pidog` は import しない。** 使うメソッドだけを `Protocol` で宣言して型を付ける。
    開発PCにはライブラリがないため、こうしないとテストできない。また、ローカルの `pidog/` ディレクトリとパッケージ名が衝突する。
 5. **引数は入口で検証して `ValueError` を出す。** 乱数は `rng: random.Random | None` で受け取り、テストで再現できるようにする。
+   時刻で間隔を決める動作（吠えなど）は `clock`（既定 `time.monotonic`）も受け取り、`_common.IntervalTimer` を使う。
 
 ## SunFounder APIの要点
 
@@ -39,6 +51,12 @@ def wag_and_wander(dog: WanderDevice, stop_event: Event, *, ...) -> None:
 - `is_legs_done()` と `is_tail_done()` はバッファが空かどうかを返す（ブロックしない）。空になったら次を積む、という形で継続動作を作れる。
 - `legs_move / head_move / tail_move(..., immediately=True)` は、そのバッファを空にしてから追加する。
 - `speak(name, volume)` は効果音（`4_response.py` の `speak('angry')` など）。`rgb_strip.set_mode(...)` はLED。
+  - 再生自体は別スレッドだが、**呼ぶたびに `sudo killall pulseaudio` を同期実行する**ので少し時間がかかる。
+    吠えの間隔を短くしすぎると、ループの反応が遅れないか実機で確認する。
+  - 停止後も、再生中の音は最後まで鳴る（短い音なので許容している）。
+  - 音の名前は `pidog-sample/sounds/` のファイル名（`single_bark_1` `growl_1` `angry` など）。
+- `legs_angle_calculation(coords)` は脚先の座標 `[前後, 高さ]`×4（左前・右前・左後・右後）を脚の角度に変換する。
+  `preset_actions` の構えなどを、ブロックせずに積み直すときに使う。
 - `pidog-sample/pidog/preset_actions.py` の関数（`bark_action`、`howling`、`push_up` など）は、内部で
   `wait_all_done()` や `sleep()` を使うので**ブロックする**。呼んでいる間は `stop_event` に反応できないため、短いものだけ使うか、中身を参考に小分けにして積み直す。
 
@@ -48,9 +66,8 @@ def wag_and_wander(dog: WanderDevice, stop_event: Event, *, ...) -> None:
    脚スレッドは「先頭をコピー → 移動 → 先頭をpop」の順で処理するが、`body_stop()` は移動中のフレームを待たずに戻る。
    そのため、止めた直後に積んだ脚のフレームは、移動中だったフレームのpopで捨てられる。
    実際に、Ctrl+C の後に `close()` の伏せが実行されなかった。
-   → 停止時は `body_stop()` だけで済ませず、`level0_wag_and_wander.py` の `_stop_and_settle()` を使う。
+   → 停止時は `body_stop()` だけで済ませず、`_common.py` の `stop_and_settle()` を使う。
    これは、現在角度のフレームを1つ積んで脚のバッファが空になるまで待つ処理。
-   **2つ目の動作を作るときに、`_stop_and_settle` を共通モジュール（例：`moves/_common.py`）へ移すこと。**
    頭と尾のスレッドはpopしてから移動するので、この問題は起きない。
 2. **`Pidog()` の初期姿勢は伏せ。** いきなり `forward` を積むと動きが崩れるので、まず `stand` を積む。
 3. **実機ではPython 3.10以上が必要**（`X | None` の型ヒントを使っているため）。実行は `sudo python3`。
@@ -62,7 +79,9 @@ def wag_and_wander(dog: WanderDevice, stop_event: Event, *, ...) -> None:
 2. `moves/levelN_<動作名>.py` に関数を作り、[`__init__.py`](__init__.py) から再エクスポートする。
 3. [test_moves.py](../test_moves.py) にテストを追加する。実機は使わない。
    - `FakeDog`：`do_action` の呼び出しを記録し、`is_*_done` は用意した値の列を返す。停止フラグは呼び出し回数でセットする（スレッドを使わず、結果が毎回同じになる）。
+   - `FakeAngryDog`＋`LoopingStopEvent`＋`FakeClock`：怒り動作用。`wait()` のたびに偽の時計を1秒進め、指定回数で止まる。
    - `SimulatedLegsDog`：SunFounderの脚スレッドの処理順を再現したもの。停止後の競合が起きないことの確認に使う。
+   - スレッドで止まるか（`BusyDog`）と、停止直後の伏せが実行されるか（`SimulatedLegsDog`）は `ALL_MOVES` に追加すれば全動作で確認される。
    - 最低限、次を確認する：積む順番と引数、停止フラグで止まること、停止・例外の両方で必ず止まること、不正な引数を弾くこと。
 4. テストを実行する（`pidog/` で）：`uv run python -m unittest discover -s . -p "test_*.py"`
    （`uv` がない環境では `python -B -m unittest discover -s . -p "test_*.py"`）。
