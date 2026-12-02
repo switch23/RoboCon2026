@@ -1,11 +1,22 @@
 import random
 from math import isfinite
 from threading import Event
-from typing import Protocol
+from time import monotonic, sleep
+from typing import Protocol, Sequence
 
 
 class WanderDevice(Protocol):
+    leg_current_angles: Sequence[float]
+
     def do_action(self, action_name: str, step_count: int = 1, speed: int = 50) -> None:
+        ...
+
+    def legs_move(
+        self,
+        target_angles: Sequence[Sequence[float]],
+        immediately: bool = True,
+        speed: int = 50,
+    ) -> None:
         ...
 
     def is_legs_done(self) -> bool:
@@ -20,6 +31,29 @@ class WanderDevice(Protocol):
 
 _TURN_ACTIONS = ("turn_left", "turn_right")
 _STAND_SPEED = 80
+_SETTLE_SPEED = 100
+_SETTLE_TIMEOUT_SECONDS = 2.0
+_SETTLE_POLL_SECONDS = 0.005
+
+
+def _stop_and_settle(dog: WanderDevice) -> None:
+    """動作を止め、脚スレッドが移動中のフレームを終えるまで待つ。
+
+    SunFounderの脚スレッドは「先頭フレームをコピー → 移動 → 先頭をpop」の順に処理する。
+    そのため移動中に ``body_stop()`` しても移動中のフレームは止まらず、``body_stop()`` は
+    すぐに戻ってしまう。直後に積んだフレーム（``close()`` の伏せなど）は、移動が終わったときの
+    popで捨てられる。これを防ぐため、現在角度へのフレーム（実際には動かない）を1つ積み、
+    バッファが空になるまで待つ。こうすると、移動中のフレームが終わったことを保証できる。
+    """
+    dog.body_stop()
+    dog.legs_move(
+        [list(dog.leg_current_angles)],
+        immediately=False,
+        speed=_SETTLE_SPEED,
+    )
+    deadline = monotonic() + _SETTLE_TIMEOUT_SECONDS
+    while not dog.is_legs_done() and monotonic() < deadline:
+        sleep(_SETTLE_POLL_SECONDS)
 
 
 def _require_positive_count(name: str, value: int) -> None:
@@ -51,7 +85,9 @@ def wag_and_wander(
 
     - 最初に立ち上がり、その後は「前進 → ランダムに左右旋回」を繰り返す。障害物回避はしない。
     - 尻尾は脚とは独立に、尾のバッファが空になるたびに補充して振り続ける。
-    - 終了時（停止・例外とも）は ``body_stop()`` で積み残した動作を捨てる。
+    - 終了時（停止・例外とも）は ``body_stop()`` で積み残した動作を捨て、移動中だった
+      脚のフレームが終わるまで待ってから戻る（``_stop_and_settle`` 参照）。そのため戻った直後に
+      ``close()`` や ``legs_move()`` を呼んでも、最初のフレームが捨てられることはない。
       姿勢は歩行途中のまま残るため、姿勢を整えるのは次に動かす側の責任。
     - 停止までの遅れは最大で ``poll_interval_seconds`` ＋実行中の1フレーム分。
     """
@@ -81,4 +117,4 @@ def wag_and_wander(
                 dog.do_action("wag_tail", step_count=tail_wags_per_batch, speed=tail_speed)
             stop_event.wait(poll_interval_seconds)
     finally:
-        dog.body_stop()
+        _stop_and_settle(dog)
