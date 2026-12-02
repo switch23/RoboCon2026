@@ -154,3 +154,6 @@ class IntervalTimer:
 # 構えと前のめりは ``preset_actions.bark_action`` の f2・f1 と同じ。
 CROUCH_COORDS = [[-20, 90], [-20, 90], [0, 90], [0, 90]]
 LUNGE_COORDS = [[0, 100], [0, 100], [30, 90], [30, 90]]
+# 前のめりを構えとの中間にとどめた控えめ版。LUNGE_COORDS のままだと多数のサーボが一度に大きく動き、
+# 電圧降下でシャットダウンしたことがある（README「落とし穴」参照）。
+MILD_LUNGE_COORDS = [[-10, 95], [-10, 95], [15, 90], [15, 90]]
