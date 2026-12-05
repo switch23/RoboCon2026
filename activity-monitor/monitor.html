@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark"><title>Motion Lab — 加速度モニター</title>
+  <link rel="stylesheet" href="./style.css"><script type="module" src="./monitor.mjs"></script>
+</head>
+<body>
+  <main class="dashboard">
+    <header class="topbar">
+      <a class="brand" href="./monitor.html"><span class="brand-icon">∿</span><span>MOTION<span class="brand-light"> / LAB</span><small>スマホ加速度モニター</small></span></a>
+      <div class="top-meta"><span class="local-label">LOCAL NETWORK</span><span class="badge" id="source-badge">実機 / LIVE</span></div>
+    </header>
+    <section class="intro"><div><p class="eyebrow">ACCELERATION TELEMETRY</p><h1>動きを、ひとつの波形に。</h1><p class="muted">スマホの3軸加速度を合成して、リアルタイムに表示します。</p></div><span class="connection-pill" id="connection" role="status">サーバー接続中</span></section>
+    <div class="workspace">
+      <section class="panel scope-panel" aria-label="加速度波形">
+        <div class="panel-heading"><div><p class="eyebrow">SIGNAL / 01</p><h2>合成加速度</h2></div><div class="segmented" aria-label="表示方式"><button type="button" id="centered" class="selected" aria-pressed="true">基線除去</button><button type="button" id="raw" aria-pressed="false">重力込み</button></div></div>
+        <div class="scope-labels"><span id="axis-label">基線からの変動 · m/s²</span><span>10 SECONDS</span></div>
+        <div class="chart-wrap"><canvas id="wave" role="img" aria-label="直近10秒間の合成加速度波形"></canvas><div id="empty-state" class="empty-state"><span class="empty-symbol">⌁</span><strong id="empty-title">スマホからの信号を待っています</strong><span id="empty-message">右の接続手順から、センサー取得を開始してください。</span></div><span id="chart-watermark" class="chart-watermark">REAL SENSOR</span></div>
+        <div class="scope-footer"><span id="formula">√(x² + y² + z²) − 推定基線</span><span id="scale-label">縦軸 ±6 m/s² · 固定スケール</span></div>
+        <div class="metrics"><div><span>現在値 <small>m/s²</small></span><strong id="value">—</strong></div><div><span>取得レート <small>Hz</small></span><strong id="rate">—</strong></div><div><span>最終受信から</span><strong id="age">—</strong></div><div><span>受信サンプル</span><strong id="count">0</strong></div></div>
+      </section>
+      <aside class="sidebar">
+        <section class="panel connect-panel"><p class="eyebrow">CONNECT YOUR PHONE</p><h2>スマホを接続</h2><ol class="steps"><li><span>01</span><div>PCと同じWi-Fiにつなぐ<small>端末間で通信できるネットワークを使用</small></div></li><li><span>02</span><div>PoCのCA証明書を登録<small>初回のみ。READMEの手順を確認</small></div></li><li><span>03</span><div>Chromeで下のURLを開く<small>「取得開始」をタップして権限を許可</small></div></li></ol><label class="field-label" for="phone-url">スマホ用 HTTPS URL</label><input id="phone-url" class="url-field" readonly value="読み込み中…"><button id="copy-url" class="button secondary full" type="button">URLをコピー</button><p id="copy-message" class="help" aria-live="polite">スマホの画面は点灯・前面表示のまま使用します。</p></section>
+        <section class="panel source-panel"><p class="eyebrow">DATA SOURCE</p><div class="source-choice"><label><input type="radio" name="source" value="real" checked> 実機データ</label><label><input type="radio" name="source" value="demo"> デモデータ</label></div><p id="source-help" class="help">スマホから届いた値だけを表示します。未接続時は空欄です。</p></section>
+        <div class="note"><span class="note-dot"></span><p>基線除去は、合成値のゆっくりした変動を差し引く処理です。3軸の重力ベクトル除去とは異なります。</p></div>
+      </aside>
+    </div>
+    <footer class="page-footer"><span>PHONE ACCEL / PROOF OF CONCEPT</span><span>欠測区間は補間しません · センサーデータのファイル保存なし</span></footer>
+  </main>
+</body>
+</html>
