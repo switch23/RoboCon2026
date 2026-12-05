@@ -2,7 +2,7 @@
 
 Raspberry Pi の pidog/ で実行する（最初は脚を浮かせて、次に床で）::
 
-    sudo python3 try_level0.py 10
+    sudo python3 -m test.try_level0 10
 
 引数は動かす秒数（省略時は20秒）。Ctrl+C でも止まる。止めたら伏せて終了する。
 速度などを試すときは ``MOVE_KWARGS`` に引数を入れる。
