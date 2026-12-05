@@ -1,8 +1,8 @@
-"""実機確認用：レベル3の動作 ``rampage``（その場で暴れる）を試す。
+"""実機確認用：レベル1の動作 ``start_barking``（その場でうなり、たまに吠える）を試す。
 
 Raspberry Pi の pidog/ で実行する（最初は脚を浮かせて、次に床で）::
 
-    sudo python3 try_level3.py 10
+    sudo python3 -m test.try_level1 10
 
 引数は動かす秒数（省略時は20秒）。Ctrl+C でも止まる。止めたら伏せて終了する。
 速度などを試すときは ``MOVE_KWARGS`` に引数を入れる。
@@ -14,15 +14,15 @@ from threading import Event, Thread
 
 from pidog import Pidog
 
-from moves import rampage
+from moves import start_barking
 
-# 例：MOVE_KWARGS = dict(legs_speed=60, head_speed=65)
+# 例：MOVE_KWARGS = dict(bark_probability=0.3, volume=80)
 MOVE_KWARGS: dict = {}
 
 seconds = float(sys.argv[1]) if len(sys.argv) > 1 else 20.0
 dog = Pidog()
 stop_event = Event()
-thread = Thread(target=rampage, args=(dog, stop_event), kwargs=MOVE_KWARGS, daemon=True)
+thread = Thread(target=start_barking, args=(dog, stop_event), kwargs=MOVE_KWARGS, daemon=True)
 try:
     thread.start()
     thread.join(timeout=seconds)  # 指定秒数か Ctrl+C で止める

@@ -6,8 +6,8 @@
 
 ## 現状と役割分担
 
-- 状態マシン（`state_machine/`）はまだ動作を呼び出していない。ステートマシンとの統合は別の担当者が行う。
-- `moves/` 側の担当は、統合側から呼び出される動作関数を、状態ごとに1関数ずつ用意すること。
+- 状態ごとの`run(dog, stop_event)`が対応する動作関数を呼び出す。
+- `StateActionRunner`が状態の変化に合わせて動作用スレッドを開始し、旧状態の停止と終了を待ってから新しい動作を始める。
 - レベルは「怒り」の度合いを表す（`state_machine/state_machine.md` 参照）。実装済み：
 
   | レベル | 関数 | 動き | LED |
@@ -16,8 +16,9 @@
   | 1 | `start_barking` | その場で睨み、3〜5秒おきにうなる／たまに吠える | オレンジ（`#ff8000`）の呼吸 |
   | 2 | `bark_fiercely` | 低く構え、1.5〜2.5秒おきに吠える（数回に1回 `angry`）。音＋頭 → 小さな前のめり の順に分けて動かす | 赤の `bark` |
   | 3 | `rampage` | その場で暴れる。「脚（突進・足踏み・揺さぶりから1つ）」と「頭（吠え or 首振り）＋尾」を交互に動かす。移動はしない | 赤の `boom` |
+  | 停止 | `stop_and_sit` | `sit`アクションで座り、脚の動作完了を待つ | — |
 
-- 未実装：停止状態など。
+- `StopState`は前状態の動作終了を待ってから、`stop_and_sit`でお座りする。
 - 共通部（Protocol、`stop_and_settle`、引数検証、`IntervalTimer`、構えの座標）は [_common.py](_common.py)。
 
 ## 動作関数の約束事（統合担当と合意済み）
@@ -87,22 +88,22 @@ def wag_and_wander(dog: WanderDevice, stop_event: Event, *, ...) -> None:
 1. 参考にするサンプルを探す：[docs/pidog-capabilities.md](../../docs/pidog-capabilities.md) で対応するデモを探す
    （`.agents/skills/pidog-official-examples/` のスキルも使える）。例えば怒りの表現なら `4_response.py`（`speak('angry')`、`bark_action`）や `3_patrol.py` の `bark`。
 2. `moves/levelN_<動作名>.py` に関数を作り、[`__init__.py`](__init__.py) から再エクスポートする。
-3. [test_moves.py](../test_moves.py) にテストを追加する。実機は使わない。
+3. [test_moves.py](../test/test_moves.py) にテストを追加する。実機は使わない。
    - `FakeDog`：`do_action` の呼び出しを記録し、`is_*_done` は用意した値の列を返す。停止フラグは呼び出し回数でセットする（スレッドを使わず、結果が毎回同じになる）。
    - `FakeAngryDog`＋`LoopingStopEvent`＋`FakeClock`：怒り動作用。`wait()` のたびに偽の時計を1秒進め、指定回数で止まる。
    - `SimulatedLegsDog`：SunFounderの脚スレッドの処理順を再現したもの。停止後の競合が起きないことの確認に使う。
    - スレッドで止まるか（`BusyDog`）と、停止直後の伏せが実行されるか（`SimulatedLegsDog`）は `ALL_MOVES` に追加すれば全動作で確認される。
    - 最低限、次を確認する：積む順番と引数、停止フラグで止まること、停止・例外の両方で必ず止まること、不正な引数を弾くこと。
-4. テストを実行する（`pidog/` で）：`uv run python -m unittest discover -s . -p "test_*.py"`
-   （`uv` がない環境では `python -B -m unittest discover -s . -p "test_*.py"`）。
+4. テストを実行する（`pidog/` で）：`uv run python -m unittest discover -s test -t . -p "test_*.py"`
+   （`uv` がない環境では `python -B -m unittest discover -s test -t . -p "test_*.py"`）。
 5. 実機で確認する（下記）。速度や歩数の既定値は実機で決める。
 6. [pidog/README.md](../README.md) の `moves/` の項目に1行追記する。
 
 ## 実機確認の手順
 
 自動テストは偽の犬を使うので、実機での動き（転ばないか、速度、止まり方）は人が見て確認する。
-レベル0〜3は確認用スクリプト [`pidog/try_level0.py`〜`try_level3.py`](../try_level0.py) を用意してある。
-Raspberry Pi の `pidog/` で `sudo python3 try_level2.py 10`（引数は秒数）のように実行する。
+レベル0〜3は確認用スクリプト [`test/try_level0.py`〜`try_level3.py`](../test/try_level0.py) を用意してある。
+Raspberry Pi の `pidog/` で `sudo python3 -m test.try_level2 10`（引数は秒数）のように実行する。
 最初は脚を浮かせた状態で、その次に床で確認する。速度などを変えて試すときは、スクリプト内の `MOVE_KWARGS` に引数を入れる。
 
 新しい動作を足したときは、同じ形で `pidog/try_<動作名>.py` を作る（`test_` で始まらない名前にして、自動テストの対象外にする）。

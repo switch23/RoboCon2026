@@ -7,6 +7,7 @@
 
 - `main.py`: PiDogのタッチセンサー、イベントキュー、状態マシンの初期化
 - `polling.py`: イベントキューを待ち受け、取得したイベントを状態マシンへ渡す機構
+- `state_machine/`: イベントに応じた状態遷移と、状態ごとの動作スレッド管理
 - `event_queue/`: 活動・アイドリング・頭部タッチのイベントを生成し、スレッドセーフなキューで受け渡す機構
 - `sensor/`: 距離、タッチ、IMU、音方向の入力アダプター
 - `servo/`: 脚、頭、尾の出力アダプター
@@ -14,7 +15,7 @@
   例：`wag_and_wander(dog, stop_event)`（レベル0：尻尾を振って歩き回る）、
   `start_barking`（レベル1：その場でうなり、たまに吠える）、`bark_fiercely`（レベル2：構えてしっかり吠える）、
   `rampage`（レベル3：その場で暴れる）。各動作は開始時にLEDも設定する。
-  別スレッドで起動し、`stop_event.set()`で止めて`join()`する。
+  停止状態は`stop_and_sit`でお座りする。別スレッドで起動し、`stop_event.set()`で止めて`join()`する。
 
 センサーアダプターは読み取りだけを担当し、動作判断やサーボ指令は行いません。
 `PollingLoop`はセンサーを直接読み取らず、キューから取り出したイベントを状態マシンへ通知します。
@@ -38,7 +39,7 @@ uv sync
 ハードウェア依存パッケージは開発環境に入れず、イベント処理やポーリング制御はモックを使ってテストします。
 
 ```powershell
-uv run python -m unittest discover -s . -p "test_*.py"
+uv run python -m unittest discover -s test -t . -p "test_*.py"
 ```
 
 ## 実機での実行
@@ -53,6 +54,19 @@ sudo python3 main.py
 ローカルのディレクトリ名とSunFounderライブラリのPythonパッケージ名がどちらも`pidog`のため、
 このディレクトリはPythonパッケージ化せず、`main.py`を直接起動する構成にしています。
 実機実行時は、SunFounderの`pidog`とGPIO/I2C等の依存関係を利用できるPython環境を使ってください。
+
+## 状態マシンの実機サブシステムテスト
+
+Raspberry Pi上で次を実行すると、頭部タッチで初期停止状態から復帰し、
+以降は約10秒ごとに`IdlingEvent`を積んでLevel0〜3の動作を確認できます。
+頭部をタッチすると停止し、停止中にもう一度タッチするとLevel0へ復帰します。
+
+```bash
+sudo python3 -m test.try_state_machine_subsystem
+```
+
+Level0は歩行し、Level3はその場で脚・頭・尾を動かします。動作範囲を確保し、
+周囲の人や物に当たらない場所で実施してください。Ctrl+Cで終了します。
 
 ## 出力IFの使用例
 
@@ -77,5 +91,5 @@ tail.move([0], speed=50)
 ハードウェアなしでイベントキューと状態マシンへの通知を確認できます。
 
 ```bash
-python3 -B -m unittest discover -s . -p "test_*.py"
+python3 -B -m unittest discover -s test -t . -p "test_*.py"
 ```
