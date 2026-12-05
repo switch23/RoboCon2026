@@ -16,7 +16,7 @@ from pidog import Pidog
 
 from moves import rampage
 
-# 例：MOVE_KWARGS = dict(legs_speed=60, head_speed=65)
+# 例（遅くして試す）：MOVE_KWARGS = dict(legs_speed=60, head_speed=65)
 MOVE_KWARGS: dict = {}
 
 seconds = float(sys.argv[1]) if len(sys.argv) > 1 else 20.0

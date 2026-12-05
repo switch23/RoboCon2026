@@ -5,7 +5,7 @@ from time import sleep
 from unittest import mock
 
 from moves import bark_fiercely, rampage, start_barking, wag_and_wander
-from moves._common import CROUCH_COORDS, LUNGE_COORDS, MILD_LUNGE_COORDS
+from moves._common import CROUCH_COORDS, LUNGE_COORDS
 
 
 class FakeLed:
@@ -532,57 +532,18 @@ class StartBarkingTests(unittest.TestCase):
 
 
 class BarkFiercelyTests(unittest.TestCase):
-    def test_crouches_then_barks_and_lunges_in_separate_steps(self) -> None:
+    def test_crouches_then_lunges_with_each_bark(self) -> None:
         dog = FakeAngryDog()
-        # 1ループ1秒・間隔1秒：吠え（音＋頭）と前のめり（脚）が1ループずつ交互になる
         _run_angry(
-            bark_fiercely,
-            dog,
-            loops=6,
-            bark_interval_seconds=(1, 1),
-            angry_every=3,
-            body_speed=50,
-            head_speed=45,
+            bark_fiercely, dog, loops=3, bark_interval_seconds=(1, 1), angry_every=3, body_speed=88
         )
-        crouch = _flat(CROUCH_COORDS)
+        crouch, lunge = _flat(CROUCH_COORDS), _flat(LUNGE_COORDS)
         self.assertEqual(dog.rgb_strip.modes, [("bark", "red")])
-        self.assertEqual(dog.calls[0], ("do_action", "stand", 1, 60))
-        self.assertEqual(dog.calls[1], ("legs_move", [crouch], False, 50))
+        self.assertEqual(dog.calls[0][:2], ("do_action", "stand"))
+        self.assertEqual(dog.calls[1], ("legs_move", [crouch], False, 88))
         self.assertEqual(dog.sounds(), ["single_bark_2", "single_bark_1", "angry"])
-
-        kinds = [call[0] for call in dog.calls[2:]]
-        self.assertEqual(kinds, ["speak", "head_move", "legs_move"] * 3)
-        for _, frames, immediately, speed in dog.of("legs_move")[1:]:
-            self.assertEqual(frames[1], crouch)
-            self.assertEqual((immediately, speed), (False, 50))
-        self.assertEqual(
-            {(immediately, speed) for _, _, immediately, speed in dog.of("head_move")},
-            {(False, 45)},
-        )
-
-    def test_lunge_is_milder_than_bark_action(self) -> None:
-        dog = FakeAngryDog()
-        _run_angry(bark_fiercely, dog, loops=2, bark_interval_seconds=(1, 1))
-        crouch, full_lunge = _flat(CROUCH_COORDS), _flat(LUNGE_COORDS)
-        lunge = dog.of("legs_move")[1][1][0]
-        for low, mid, high in zip(crouch, lunge, full_lunge):
-            self.assertLessEqual(min(low, high), mid)
-            self.assertLessEqual(mid, max(low, high))
-        self.assertNotEqual(lunge, full_lunge)
-
-    def test_waits_for_head_before_lunging(self) -> None:
-        dog = FakeAngryDog()
-        dog.head_done = True
-        original_head_move = dog.head_move
-
-        def head_move_and_stay_busy(*args, **kwargs) -> None:
-            original_head_move(*args, **kwargs)
-            dog.head_done = False
-
-        dog.head_move = head_move_and_stay_busy
-        _run_angry(bark_fiercely, dog, loops=5, bark_interval_seconds=(1, 1))
-        self.assertEqual(len(dog.sounds()), 1)
-        self.assertEqual(len(dog.of("legs_move")), 1)  # 構えだけで、前のめりはまだ積まない
+        self.assertEqual(dog.of("legs_move")[1:], [("legs_move", [lunge, crouch], False, 88)] * 3)
+        self.assertEqual(len(dog.of("head_move")), 1 + 3)
 
     def test_waits_for_legs_before_barking(self) -> None:
         dog = FakeAngryDog(legs_done=False)
@@ -596,66 +557,28 @@ class RampageTests(unittest.TestCase):
         _run_angry(rampage, dog, loops=30)
         self.assertEqual({call[1] for call in dog.of("do_action")}, {"stand", "wag_tail"})
         self.assertEqual(dog.rgb_strip.modes, [("boom", "red")])
-        self.assertEqual(len(dog.of("legs_move")), 15)
-
-    def test_legs_alternate_with_head_and_tail(self) -> None:
-        dog = FakeAngryDog()
-        _run_angry(rampage, dog, loops=10)
-        # 脚(L)と頭(H)・尾(T)は別のループで交互に積む。音(speak)は頭の番に鳴る
-        turns = []
-        for kind, name, *_ in dog.calls[1:]:
-            if kind == "legs_move":
-                turns.append("L")
-            elif kind == "head_move":
-                turns.append("H")
-            elif kind == "do_action" and name == "wag_tail":
-                turns.append("T")
-        self.assertEqual("".join(turns), "LHT" * 5)
-
-    def test_uses_mild_speeds_by_default(self) -> None:
-        dog = FakeAngryDog()
-        _run_angry(rampage, dog, loops=10)
-        self.assertEqual(dog.calls[0], ("do_action", "stand", 1, 60))
-        self.assertTrue(all(call[3] <= 60 for call in dog.of("legs_move")))
-        self.assertTrue(all(call[3] <= 65 for call in dog.of("head_move")))
-        self.assertTrue(all(call[3] <= 80 for call in dog.of("do_action")))
-        frames = [frame for call in dog.of("legs_move") for frame in call[1]]
-        self.assertNotIn(_flat(LUNGE_COORDS), frames)  # 大きい前のめりは使わない
-
-    def test_lunge_pattern_uses_mild_lunge(self) -> None:
-        mild = _flat(MILD_LUNGE_COORDS)
-        for seed in range(20):
-            dog = FakeAngryDog()
-            _run_angry(rampage, dog, loops=2, rng=random.Random(seed))
-            if mild in dog.of("legs_move")[0][1]:
-                return
-        self.fail("lunge pattern with MILD_LUNGE_COORDS was never chosen")
+        self.assertEqual(len(dog.of("legs_move")), 30)
 
     def test_angry_replaces_bark_when_due(self) -> None:
         dog = FakeAngryDog()
-        # 頭の番は t=1,3,5,7。吠えは毎回、angryは t=3 以降3秒おき
         _run_angry(
-            rampage, dog, loops=8, bark_interval_seconds=(1, 1), angry_interval_seconds=(3, 3)
+            rampage, dog, loops=7, bark_interval_seconds=(1, 1), angry_interval_seconds=(3, 3)
         )
         sounds = dog.sounds()
-        self.assertEqual(len(sounds), 4)
-        self.assertEqual([i for i, name in enumerate(sounds) if name == "angry"], [1, 3])
+        self.assertEqual(len(sounds), 7)
+        self.assertEqual([i for i, name in enumerate(sounds) if name == "angry"], [3, 6])
 
-    def test_shakes_head_when_not_barking(self) -> None:
+    def test_shakes_head_between_barks_and_interrupts_for_bark(self) -> None:
         dog = FakeAngryDog()
-        _run_angry(rampage, dog, loops=8, bark_interval_seconds=(3, 3))
+        _run_angry(rampage, dog, loops=4, bark_interval_seconds=(2, 2))
         heads = [(frames[0][0], immediately) for _, frames, immediately, _ in dog.of("head_move")]
-        # 頭の番 t=1 吠え, t=3 首振り, t=5 吠え, t=7 首振り。どれも打ち切らずに積む
-        self.assertEqual(heads, [(0, False), (30, False), (0, False), (30, False)])
+        # t=0 吠え（首振りを打ち切る）, t=1 首振り, t=2 吠え, t=3 首振り
+        self.assertEqual(heads, [(0, True), (40, False), (0, True), (40, False)])
 
-    def test_waits_until_every_part_is_done(self) -> None:
-        for busy in ("legs_done", "head_done", "tail_done"):
-            with self.subTest(busy=busy):
-                dog = FakeAngryDog(**{busy: False})
-                _run_angry(rampage, dog, loops=5)
-                self.assertEqual([call[1] for call in dog.of("do_action")], ["stand"])
-                self.assertEqual(dog.of("legs_move"), [])
-                self.assertEqual(dog.of("head_move"), [])
+    def test_refills_tail_only_when_empty(self) -> None:
+        dog = FakeAngryDog(tail_done=False)
+        _run_angry(rampage, dog, loops=5)
+        self.assertNotIn("wag_tail", {call[1] for call in dog.of("do_action")})
 
 
 if __name__ == "__main__":

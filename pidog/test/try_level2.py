@@ -16,7 +16,7 @@ from pidog import Pidog
 
 from moves import bark_fiercely
 
-# 例：MOVE_KWARGS = dict(body_speed=55, head_speed=60)
+# 例（遅くして試す）：MOVE_KWARGS = dict(body_speed=55, head_speed=60)
 MOVE_KWARGS: dict = {}
 
 seconds = float(sys.argv[1]) if len(sys.argv) > 1 else 20.0
