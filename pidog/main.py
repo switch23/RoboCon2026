@@ -1,11 +1,18 @@
+import os
 from threading import Event, Thread
 
 from event_queue import EventQueue, TouchStopEventProducer
+from event_queue.api_event_poller import ApiEventPoller
 from pidog import Pidog
 from polling import PollingLoop
 from state_machine import StateActionRunner, StateMachine
 from state_machine.state import State
 from sensor import DualTouchSensor
+
+EVENT_API_BASE_URL = os.environ.get(
+    "PIDOG_EVENT_API_BASE_URL",
+    "http://localhost:8000",
+)
 
 
 def main() -> None:
@@ -23,10 +30,15 @@ def main() -> None:
         print(f"Current state: {type(state).__name__}")
         action_runner.activate(state)
 
+    api_event_poller = ApiEventPoller(
+        event_queue=event_queue,
+        api_base_url=EVENT_API_BASE_URL,
+    )
     poller = PollingLoop(
         event_queue=event_queue,
         state_machine=state_machine,
         on_state=report_state,
+        api_event_poller=api_event_poller,
     )
     stop_event = Event()
     touch_thread = Thread(

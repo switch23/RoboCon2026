@@ -9,6 +9,7 @@
 - `polling.py`: イベントキューを待ち受け、取得したイベントを状態マシンへ渡す機構
 - `state_machine/`: イベントに応じた状態遷移と、状態ごとの動作スレッド管理
 - `event_queue/`: 活動・アイドリング・頭部タッチのイベントを生成し、スレッドセーフなキューで受け渡す機構
+- `event_queue/api_event_poller.py`: イベントAPIをGETし、応答をイベントに変換してキューへ追加する処理
 - `sensor/`: 距離、タッチ、IMU、音方向の入力アダプター
 - `servo/`: 脚、頭、尾の出力アダプター
 - `moves/`: 状態ごとに呼び出す、複数の部位にまたがる動作（行動層）。
@@ -54,6 +55,9 @@ sudo python3 main.py
 ローカルのディレクトリ名とSunFounderライブラリのPythonパッケージ名がどちらも`pidog`のため、
 このディレクトリはPythonパッケージ化せず、`main.py`を直接起動する構成にしています。
 実機実行時は、SunFounderの`pidog`とGPIO/I2C等の依存関係を利用できるPython環境を使ってください。
+状態遷移用イベントは、環境変数`PIDOG_EVENT_API_BASE_URL`の`/event`へ1秒ごとにGETして取得します。
+未設定時の接続先は仮置きの`http://localhost:8000`です。200レスポンスは
+`{"event": 0}`（IdlingEvent）、`{"event": 1}`（ActiveEvent）、`{"event": null}`（無視）の形式を想定しています。
 
 ## 状態マシンの実機サブシステムテスト
 
