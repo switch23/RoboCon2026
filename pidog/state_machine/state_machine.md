@@ -37,6 +37,8 @@ Level0Stateへ復帰します。停止中の`ActiveEvent`と`IdlingEvent`では�
 `TouchStopEventProducer`は頭部のデュアルタッチ入力を監視し、タッチ開始時に`StopEvent`を一度積みます。
 タッチ解除後の次のタッチで再度イベントを積みます。
 
-状態遷移だけではPiDogの動作は実行されません。動作を接続する際は、公式サンプル
-[`4_response.py`](../../pidog-sample/examples/4_response.py) にある怒りの音声
-`Pidog.speak('angry')` や `bark_action` が参考になります。
+各状態の`run(dog, stop_event)`が対応する`moves/`の動作を呼び出します。
+`StateActionRunner`は状態変更時に前の動作へ停止を通知して終了を待ち、新しい状態の動作を開始します。
+`StopState`では`stop_and_sit`を実行し、着座動作が完了するまで待機します。
+着座動作は公式サンプル[`1_wake_up.py`](../../pidog-sample/examples/1_wake_up.py)の
+`do_action("sit", speed=25)`を参考にしています。
