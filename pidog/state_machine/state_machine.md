@@ -32,8 +32,9 @@ Level0Stateへ復帰します。停止中の`ActiveEvent`と`IdlingEvent`では�
 イベントの発生時刻として`time.monotonic()`基準の値が記録されますが、
 状態マシンは時間を判定せず、その時刻も遷移に使いません。
 
-`ActivityEventProducer.observe(is_active, timestamp=None)`は、活動検知結果を定期的に受け取ります。
-活動中は状態変化時だけ`ActiveEvent`を積み、アイドリング中は5秒ごとに`IdlingEvent`を積みます。
+`ActivityEventProducer.observe(is_active, timestamp=None)`は、APIポーラーが取得した活動状態を定期的に受け取ります。
+同じ状態の応答ではイベントを重複して積まず、活動中への変化時だけ`ActiveEvent`を積みます。
+アイドリングへの変化後は5秒間待ち、その後アイドリングが続いている間、5秒ごとに`IdlingEvent`を積みます。
 `TouchStopEventProducer`は頭部のデュアルタッチ入力を監視し、タッチ開始時に`StopEvent`を一度積みます。
 タッチ解除後の次のタッチで再度イベントを積みます。
 

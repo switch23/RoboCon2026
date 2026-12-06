@@ -17,34 +17,78 @@ class FakeResponse(BytesIO):
         self.status = status
 
 
+class FakeClock:
+    def __init__(self, now: float = 0.0, step: float = 0.0) -> None:
+        self.now = now
+        self.step = step
+
+    def __call__(self) -> float:
+        current = self.now
+        self.now += self.step
+        return current
+
+    def advance(self, seconds: float) -> None:
+        self.now += seconds
+
+
 class ApiEventPollingTests(unittest.TestCase):
     def setUp(self) -> None:
         self.event_queue = EventQueue()
+        self.clock = FakeClock()
         self.api_poller = ApiEventPoller(
             self.event_queue,
             api_base_url="http://example.test/api/",
+            clock=self.clock,
         )
 
-    def test_polls_event_endpoint_with_get_and_enqueues_idling_event(self) -> None:
+    def test_repeated_idling_state_enqueues_only_after_five_seconds(self) -> None:
         with patch(
             "event_queue.api_event_poller.urlopen",
-            return_value=FakeResponse(200, b'{"event": 0}'),
+            side_effect=lambda *args, **kwargs: FakeResponse(200, b'{"event": 0}'),
         ) as urlopen:
+            self.assertFalse(self.api_poller.poll_once())
+            self.clock.advance(4.9)
+            self.assertFalse(self.api_poller.poll_once())
+            self.clock.advance(0.1)
             self.assertTrue(self.api_poller.poll_once())
 
         request = urlopen.call_args.args[0]
         self.assertEqual(request.full_url, "http://example.test/api/event")
         self.assertEqual(request.get_method(), "GET")
-        self.assertIsInstance(self.event_queue.dequeue(timeout=0), IdlingEvent)
+        event = self.event_queue.dequeue(timeout=0)
+        self.assertIsInstance(event, IdlingEvent)
+        self.assertEqual(event.occurred_at, 5)
+        with self.assertRaises(Empty):
+            self.event_queue.dequeue(timeout=0)
 
-    def test_enqueues_active_event_for_one(self) -> None:
+    def test_only_activity_state_changes_enqueue_events(self) -> None:
+        responses = iter(
+            [
+                b'{"event": 1}',
+                b'{"event": 1}',
+                b'{"event": 0}',
+                b'{"event": 0}',
+                b'{"event": 1}',
+            ]
+        )
         with patch(
             "event_queue.api_event_poller.urlopen",
-            return_value=FakeResponse(200, b'{"event": 1}'),
+            side_effect=lambda *args, **kwargs: FakeResponse(200, next(responses)),
         ):
             self.assertTrue(self.api_poller.poll_once())
+            self.clock.advance(1)
+            self.assertFalse(self.api_poller.poll_once())
+            self.clock.advance(1)
+            self.assertFalse(self.api_poller.poll_once())
+            self.clock.advance(4)
+            self.assertFalse(self.api_poller.poll_once())
+            self.clock.advance(1)
+            self.assertTrue(self.api_poller.poll_once())
 
-        self.assertIsInstance(self.event_queue.dequeue(timeout=0), ActiveEvent)
+        events = [self.event_queue.dequeue(timeout=0) for _ in range(2)]
+        self.assertTrue(all(isinstance(event, ActiveEvent) for event in events))
+        with self.assertRaises(Empty):
+            self.event_queue.dequeue(timeout=0)
 
     def test_ignores_null_event(self) -> None:
         with patch(
@@ -80,10 +124,13 @@ class ApiEventPollingTests(unittest.TestCase):
             if isinstance(state, Level1State):
                 stop_event.set()
 
+        clock = FakeClock(step=1)
         api_poller = ApiEventPoller(
             self.event_queue,
             api_base_url="http://example.test",
-            poll_interval_seconds=10,
+            poll_interval_seconds=0.001,
+            idling_interval_seconds=5,
+            clock=clock,
         )
         poller = PollingLoop(
             self.event_queue,
@@ -94,7 +141,7 @@ class ApiEventPollingTests(unittest.TestCase):
         )
         with patch(
             "event_queue.api_event_poller.urlopen",
-            return_value=FakeResponse(200, b'{"event": 0}'),
+            side_effect=lambda *args, **kwargs: FakeResponse(200, b'{"event": 0}'),
         ):
             poller.run(stop_event)
 
