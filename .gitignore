@@ -233,3 +233,8 @@ __marimo__/
 !/pidog_rl/models/
 /pidog_rl/models/*
 !/pidog_rl/models/smoke.xml
+
+# サーバ証明書と秘密鍵（リポジトリの外に置く。誤ってコミットしないための保険）
+*.pem
+*.key
+certs/
