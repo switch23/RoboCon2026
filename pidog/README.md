@@ -56,7 +56,9 @@ sudo python3 main.py
 このディレクトリはPythonパッケージ化せず、`main.py`を直接起動する構成にしています。
 実機実行時は、SunFounderの`pidog`とGPIO/I2C等の依存関係を利用できるPython環境を使ってください。
 活動状態は環境変数`PIDOG_EVENT_API_BASE_URL`の`/event`へ1秒ごとにGETして取得します。
-未設定時の接続先は仮置きの`http://localhost:8000`です。200レスポンスは
+本番は`http://procyon.local:8000`を指定します。未設定時は警告を出して`http://localhost:8000`を使いますが、
+PiDogからはPCに届きません。Idleが続いたときにレベルを上げる間隔は、環境変数`PIDOG_IDLING_INTERVAL_SECONDS`
+（既定5秒、0以下や数値でない値は起動時にエラー）で変えられます。200レスポンスは
 `{"event": 0}`（アイドリング）、`{"event": 1}`（活動中）、`{"event": null}`（状態不明）の形式を想定しています。
 同じ状態が続く場合にイベントを毎回積むことはありません。アイドリングに変化した時点から5秒経過するごとに`IdlingEvent`を積み、
 活動中への変化時のみ`ActiveEvent`を積みます。`null`受信時は状態とレベルを維持したまま、アイドリング計時だけをリセットします。

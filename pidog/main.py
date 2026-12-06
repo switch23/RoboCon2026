@@ -1,4 +1,4 @@
-import os
+import logging
 from threading import Event, Thread
 
 from event_queue import EventQueue, TouchStopEventProducer
@@ -8,14 +8,15 @@ from polling import PollingLoop
 from state_machine import StateActionRunner, StateMachine
 from state_machine.state import State
 from sensor import DualTouchSensor
-
-EVENT_API_BASE_URL = os.environ.get(
-    "PIDOG_EVENT_API_BASE_URL",
-    "http://localhost:8000",
-)
-
+from settings import read_event_api_base_url, read_idling_interval_seconds
 
 def main() -> None:
+    logging.basicConfig(level=logging.INFO)
+    event_api_base_url = read_event_api_base_url()
+    idling_interval_seconds = read_idling_interval_seconds()
+    print(f"Event API: {event_api_base_url}")
+    print(f"Idling interval: {idling_interval_seconds}s")
+
     dog = Pidog()
     event_queue = EventQueue()
     state_machine = StateMachine()
@@ -32,7 +33,8 @@ def main() -> None:
 
     api_event_poller = ApiEventPoller(
         event_queue=event_queue,
-        api_base_url=EVENT_API_BASE_URL,
+        api_base_url=event_api_base_url,
+        idling_interval_seconds=idling_interval_seconds,
     )
     poller = PollingLoop(
         event_queue=event_queue,
