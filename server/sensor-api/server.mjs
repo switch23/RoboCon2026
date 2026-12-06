@@ -1,25 +1,17 @@
-import { createServer as createHttpServer } from 'node:http';
-import { resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { SignalProcessor } from '../../activity-monitor/signal.mjs';
-import { activityState } from '../activity-state.mjs';
+import { createHttpServer, requestPath, sendJson } from '../http-util.mjs';
 
+// 仮実装：1サンプルずつ受け取り、基線との差でActive/Idleを判定する。
+// まとめて受信する形と判定器の分離はPR-Bで行う。
 const ACTIVITY_THRESHOLD = 1;
-
-function sendJson(response, statusCode, payload, headers = {}) {
-  response.writeHead(statusCode, {
-    'Content-Type': 'application/json; charset=utf-8',
-    ...headers,
-  });
-  response.end(JSON.stringify(payload));
-}
+const MAX_BODY_BYTES = 16 * 1024;
 
 async function readJson(request) {
   const chunks = [];
   let length = 0;
   for await (const chunk of request) {
     length += chunk.length;
-    if (length > 16 * 1024) {
+    if (length > MAX_BODY_BYTES) {
       throw new RangeError('Request body is too large');
     }
     chunks.push(chunk);
@@ -38,20 +30,10 @@ function isSensorSample(payload) {
   );
 }
 
-export function createServer(state = activityState) {
+export function createSensorHandler(state) {
   const signalProcessor = new SignalProcessor();
 
-  return createHttpServer(async (request, response) => {
-    const path = (request.url ?? '/').split('?')[0];
-    if (path !== '/sensor') {
-      sendJson(response, 404, { error: 'Not found' });
-      return;
-    }
-    if (request.method !== 'POST') {
-      sendJson(response, 405, { error: 'Method not allowed' }, { Allow: 'POST' });
-      return;
-    }
-
+  async function handle(request, response) {
     let payload;
     try {
       payload = await readJson(request);
@@ -72,30 +54,29 @@ export function createServer(state = activityState) {
 
     const { centered } = signalProcessor.push(payload);
     const event = Math.abs(centered) >= ACTIVITY_THRESHOLD ? 1 : 0;
-    try {
-      state.setActivityState(event);
-    } catch (error) {
-      console.error('Failed to update shared activity state:', error);
-      sendJson(response, 500, { error: 'Failed to update activity state' });
-      return;
-    }
-
+    state.set(event);
     sendJson(response, 200, { event, centered });
-  });
-}
-
-function startServer() {
-  const port = Number(process.env.PORT ?? 8001);
-  if (!Number.isInteger(port) || port < 1 || port > 65535) {
-    throw new RangeError('PORT must be an integer between 1 and 65535');
   }
 
-  const server = createServer();
-  server.listen(port, '0.0.0.0', () => {
-    console.log(`Sensor API listening on http://0.0.0.0:${port}`);
-  });
+  return (request, response) => {
+    if (requestPath(request) !== '/sensor') return false;
+
+    if (request.method !== 'POST') {
+      sendJson(response, 405, { error: 'Method not allowed' }, { Allow: 'POST' });
+      return true;
+    }
+    handle(request, response).catch((error) => {
+      console.error('Failed to handle sensor request:', error);
+      if (!response.headersSent) {
+        sendJson(response, 500, { error: 'Internal server error' });
+      } else {
+        response.destroy();
+      }
+    });
+    return true;
+  };
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  startServer();
+export function createServer(state) {
+  return createHttpServer([createSensorHandler(state)]);
 }
