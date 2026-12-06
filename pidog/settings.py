@@ -17,7 +17,9 @@ def read_event_api_base_url(env: Mapping[str, str] | None = None) -> str:
     if not value:
         _LOGGER.warning(
             "PIDOG_EVENT_API_BASE_URL is not set; falling back to %s "
-            "(PiDog cannot reach the PC through localhost)",
+            "(PiDog cannot reach the PC through localhost). "
+            "With sudo, pass it on the command line: "
+            "sudo PIDOG_EVENT_API_BASE_URL=http://<PC>.local:8000 python3 main.py",
             DEFAULT_EVENT_API_BASE_URL,
         )
         return DEFAULT_EVENT_API_BASE_URL

@@ -49,8 +49,10 @@ SunFounderの`pidog`ライブラリとそのハードウェア依存関係をセ
 このディレクトリに移動して実行します。
 
 ```bash
-sudo python3 main.py
+sudo PIDOG_EVENT_API_BASE_URL=http://procyon.local:8000 python3 main.py
 ```
+
+`sudo`は環境変数を引き継がないため、`export`した値は渡りません。上のようにコマンドへ直接指定するか、`sudo -E`を使ってください。（`sudo -E`は、`sudo`の設定によっては拒否されることがあります。）
 
 ローカルのディレクトリ名とSunFounderライブラリのPythonパッケージ名がどちらも`pidog`のため、
 このディレクトリはPythonパッケージ化せず、`main.py`を直接起動する構成にしています。
