@@ -39,27 +39,26 @@ export async function startServers(config, state = createActivityState()) {
   const httpServer = createPlainServer(composeHandlers([createDogHandler(state)]));
 
   // 証明書は起動時に読む。指定したのに読めなければ、黙ってHTTPだけにせず失敗させる。
-  const httpsServer = config.certFile
-    ? createTlsServer(
-        { cert: readFileSync(config.certFile), key: readFileSync(config.keyFile) },
-        composeHandlers([createSensorHandler(state)]),
-      )
+  const tls = config.certFile
+    ? { cert: readFileSync(config.certFile), key: readFileSync(config.keyFile) }
     : null;
+  const sensorHandler = tls ? createSensorHandler(state, config) : null;
+  const httpsServer = tls ? createTlsServer(tls, composeHandlers([sensorHandler])) : null;
+
+  const close = async () => {
+    sensorHandler?.close();
+    await Promise.all([closeServer(httpServer), closeServer(httpsServer)]);
+  };
 
   try {
     await listen(httpServer, config.httpPort, config.host);
     if (httpsServer) await listen(httpsServer, config.httpsPort, config.host);
   } catch (error) {
-    await Promise.all([closeServer(httpServer), closeServer(httpsServer)]);
+    await close();
     throw error;
   }
 
-  return {
-    state,
-    httpServer,
-    httpsServer,
-    close: () => Promise.all([closeServer(httpServer), closeServer(httpsServer)]),
-  };
+  return { state, httpServer, httpsServer, close };
 }
 
 async function main() {
@@ -70,6 +69,10 @@ async function main() {
   console.log(`HTTP  http://${host}:${httpServer.address().port}/event （PiDog）`);
   if (httpsServer) {
     console.log(`HTTPS https://${host}:${httpsServer.address().port}/sensor （iPhone）`);
+    console.log(
+      `判定: しきい値 ${config.activityThreshold} m/s²、ウォームアップ ${config.warmupMs} ms、` +
+        `途絶 ${config.sensorTimeoutMs > 0 ? `${config.sensorTimeoutMs} ms` : '判定しない'}`,
+    );
   } else {
     console.warn('CERT_FILE / KEY_FILE が未指定のため、HTTPSは起動しません（iPhoneからは送れません）');
   }
