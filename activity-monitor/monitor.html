@@ -1,32 +1,61 @@
 <!doctype html>
 <html lang="ja">
 <head>
-  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="dark"><title>Motion Lab — 加速度モニター</title>
-  <link rel="stylesheet" href="./style.css"><script type="module" src="./monitor.mjs"></script>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>PiDogと散歩しよう！</title>
+  <link rel="stylesheet" href="./style.css">
+  <script defer src="./slides-data.js"></script>
+  <script defer src="./monitor.js"></script>
 </head>
 <body>
-  <main class="dashboard">
-    <header class="topbar">
-      <a class="brand" href="./monitor.html"><span class="brand-icon">∿</span><span>MOTION<span class="brand-light"> / LAB</span><small>スマホ加速度モニター</small></span></a>
-      <div class="top-meta"><span class="local-label">LOCAL NETWORK</span><span class="badge" id="source-badge">実機 / LIVE</span></div>
-    </header>
-    <section class="intro"><div><p class="eyebrow">ACCELERATION TELEMETRY</p><h1>動きを、ひとつの波形に。</h1><p class="muted">スマホの3軸加速度を合成して、リアルタイムに表示します。</p></div><span class="connection-pill" id="connection" role="status">サーバー接続中</span></section>
-    <div class="workspace">
-      <section class="panel scope-panel" aria-label="加速度波形">
-        <div class="panel-heading"><div><p class="eyebrow">SIGNAL / 01</p><h2>合成加速度</h2></div><div class="segmented" aria-label="表示方式"><button type="button" id="centered" class="selected" aria-pressed="true">基線除去</button><button type="button" id="raw" aria-pressed="false">重力込み</button></div></div>
-        <div class="scope-labels"><span id="axis-label">基線からの変動 · m/s²</span><span>10 SECONDS</span></div>
-        <div class="chart-wrap"><canvas id="wave" role="img" aria-label="直近10秒間の合成加速度波形"></canvas><div id="empty-state" class="empty-state"><span class="empty-symbol">⌁</span><strong id="empty-title">スマホからの信号を待っています</strong><span id="empty-message">右の接続手順から、センサー取得を開始してください。</span></div><span id="chart-watermark" class="chart-watermark">REAL SENSOR</span></div>
-        <div class="scope-footer"><span id="formula">√(x² + y² + z²) − 推定基線</span><span id="scale-label">縦軸 ±6 m/s² · 固定スケール</span></div>
-        <div class="metrics"><div><span>現在値 <small>m/s²</small></span><strong id="value">—</strong></div><div><span>取得レート <small>Hz</small></span><strong id="rate">—</strong></div><div><span>最終受信から</span><strong id="age">—</strong></div><div><span>受信サンプル</span><strong id="count">0</strong></div></div>
-      </section>
-      <aside class="sidebar">
-        <section class="panel connect-panel"><p class="eyebrow">CONNECT YOUR PHONE</p><h2>スマホを接続</h2><ol class="steps"><li><span>01</span><div>PCと同じWi-Fiにつなぐ<small>端末間で通信できるネットワークを使用</small></div></li><li><span>02</span><div>PoCのCA証明書を登録<small>初回のみ。READMEの手順を確認</small></div></li><li><span>03</span><div>Chromeで下のURLを開く<small>「取得開始」をタップして権限を許可</small></div></li></ol><label class="field-label" for="phone-url">スマホ用 HTTPS URL</label><input id="phone-url" class="url-field" readonly value="読み込み中…"><button id="copy-url" class="button secondary full" type="button">URLをコピー</button><p id="copy-message" class="help" aria-live="polite">スマホの画面は点灯・前面表示のまま使用します。</p></section>
-        <section class="panel source-panel"><p class="eyebrow">DATA SOURCE</p><div class="source-choice"><label><input type="radio" name="source" value="real" checked> 実機データ</label><label><input type="radio" name="source" value="demo"> デモデータ</label></div><p id="source-help" class="help">スマホから届いた値だけを表示します。未接続時は空欄です。</p></section>
-        <div class="note"><span class="note-dot"></span><p>基線除去は、合成値のゆっくりした変動を差し引く処理です。3軸の重力ベクトル除去とは異なります。</p></div>
-      </aside>
-    </div>
-    <footer class="page-footer"><span>PHONE ACCEL / PROOF OF CONCEPT</span><span>欠測区間は補間しません · センサーデータのファイル保存なし</span></footer>
+  <main id="stage" aria-label="発表スライド" tabindex="0">
+    <div id="slide-frame"><img id="slide-image" alt="読み込み中" draggable="false"></div>
+    <section id="monitor" class="monitor" aria-label="加速度と歩行判定のモニター" hidden>
+      <header class="monitor-header">
+        <div><p class="eyebrow">INNU / ACTIVITY MONITOR</p><h1>動きを、ひとつの波形に。</h1></div>
+        <span id="connection" class="connection" role="status">スマホ未接続</span>
+      </header>
+      <div class="monitor-content">
+        <section class="wave-panel" aria-label="加速度波形">
+          <div class="wave-heading"><h2>合成加速度</h2><span id="source-label">LIVE</span></div>
+          <div class="chart-wrap"><canvas id="wave" role="img" aria-label="直近10秒間の合成加速度"></canvas><div id="empty-wave"><strong id="empty-title">スマホからの信号を待っています</strong><span id="empty-detail">データが届くと波形を表示します</span></div></div>
+          <div class="wave-footer"><span>基線からの変動 / m/s²</span><span>直近10秒</span></div>
+        </section>
+        <aside class="human-panel">
+          <p class="eyebrow">人間の判定</p><strong id="human-state" aria-live="polite">判定不可</strong>
+          <div id="dog" class="dog unknown" aria-label="INNUのアニメーション">
+            <svg viewBox="0 0 300 210" role="img" aria-label="犬ロボットINNU">
+              <ellipse class="dog-shadow" cx="148" cy="186" rx="99" ry="8"/>
+              <g class="dog-motion">
+                <path class="dog-tail" d="M77 105 Q48 88 43 62"/>
+                <g class="leg back-leg"><path d="M108 126 L99 158 L111 178"/><path class="foot" d="M103 180 H122"/></g>
+                <g class="leg front-leg"><path d="M190 126 L196 158 L184 178"/><path class="foot" d="M175 180 H195"/></g>
+                <rect class="dog-body" x="78" y="80" width="127" height="63" rx="16"/>
+                <rect class="dog-chest" x="173" y="91" width="25" height="38" rx="8"/>
+                <g class="leg front-leg"><path d="M94 132 L81 162 L91 179"/><path class="foot" d="M80 181 H103"/></g>
+                <g class="leg back-leg"><path d="M174 134 L174 161 L159 179"/><path class="foot" d="M150 181 H173"/></g>
+                <g class="dog-head">
+                  <path class="ear" d="M192 70 L194 35 L222 58"/>
+                  <rect class="head-shell" x="186" y="55" width="76" height="61" rx="17"/>
+                  <rect class="visor" x="204" y="70" width="61" height="32" rx="11"/>
+                  <circle class="eye" cx="222" cy="84" r="5"/><circle class="eye" cx="248" cy="84" r="5"/>
+                  <path class="brow" d="M216 75 L228 79 M242 79 L254 75"/>
+                </g>
+              </g>
+            </svg>
+          </div>
+          <span class="dog-name">INNU</span>
+        </aside>
+      </div>
+    </section>
+    <p id="load-error" hidden>スライドを読み込めません。slides-data.jsとassetsフォルダーの配置を確認してください。</p>
   </main>
+  <footer id="controls" aria-label="スライド操作">
+    <div class="control-start"><span id="page-title">PiDogと散歩しよう！</span></div>
+    <div class="navigation"><button id="previous" aria-label="前のスライド" title="前へ（←）">◀</button><span id="page-count" aria-live="polite">— / —</span><button id="next" aria-label="次のスライド" title="次へ（→・Space・クリック）">▶</button></div>
+    <div class="control-end"><button id="demo" aria-pressed="false" title="人工波形のデモを切り替え">デモ</button><button id="fullscreen" title="全画面（F）">全画面</button></div>
+  </footer>
+  <div id="progress" aria-hidden="true"></div>
 </body>
 </html>
