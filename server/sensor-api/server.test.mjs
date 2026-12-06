@@ -141,3 +141,44 @@ test('only accepts POST', async () => {
   assert.equal(response.status, 405);
   assert.equal(response.headers.get('allow'), 'POST');
 });
+
+test('onSamples receives valid batches as sent, and not invalid ones', async () => {
+  const received = [];
+  const server = createSensorServer(createActivityState(), {}, { onSamples: (samples) => received.push(samples) });
+  const url = await start(server);
+  const post = (body) =>
+    fetch(`${url}/sensor`, { method: 'POST', body: JSON.stringify(body) });
+
+  const samples = batch(0, 2);
+  assert.equal((await post({ samples })).status, 200);
+  assert.equal((await post({ samples: [{ t: 1 }] })).status, 400);
+  assert.deepEqual(received, [samples]);
+
+  const closed = once(server, 'close');
+  server.close();
+  server.closeAllConnections();
+  await closed;
+});
+
+test('a failing onSamples does not stop detection or the response', async (t) => {
+  const state = createActivityState();
+  const server = createSensorServer(state, { activityThreshold: 1, warmupMs: 0 }, {
+    onSamples: () => {
+      throw new Error('relay down');
+    },
+  });
+  const url = await start(server);
+  t.mock.method(console, 'error', () => {});
+
+  const response = await fetch(`${url}/sensor`, {
+    method: 'POST',
+    body: JSON.stringify({ samples: batch(0, 3) }),
+  });
+  assert.equal(response.status, 200);
+  assert.notEqual((await response.json()).event, undefined);
+
+  const closed = once(server, 'close');
+  server.close();
+  server.closeAllConnections();
+  await closed;
+});

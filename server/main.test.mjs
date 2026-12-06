@@ -66,6 +66,31 @@ test('serves /setup over HTTP but not /phone', async (t) => {
   assert.deepEqual(await phone.json(), { error: 'Not found' });
 });
 
+test('serves the presenter page and relays activity over /api/events', async (t) => {
+  const app = await startServers(baseConfig);
+  t.after(() => app.close());
+  const url = `http://127.0.0.1:${app.httpServer.address().port}`;
+
+  const page = await fetch(`${url}/presenter/`);
+  assert.equal(page.status, 200);
+  assert.match(await page.text(), /<canvas id="wave"/);
+
+  const controller = new AbortController();
+  t.after(() => controller.abort());
+  const events = await fetch(`${url}/api/events`, { signal: controller.signal });
+  assert.equal(events.headers.get('content-type'), 'text/event-stream; charset=utf-8');
+  const reader = events.body.getReader();
+  const decoder = new TextDecoder();
+  let text = '';
+  app.state.set(1);
+  while (!text.includes('{"event":1}')) {
+    const { value, done } = await reader.read();
+    assert.equal(done, false);
+    text += decoder.decode(value, { stream: true });
+  }
+  assert.ok(text.startsWith('event: activity\ndata: {"event":null}\n\n'));
+});
+
 test('fails when the configured certificate cannot be read', async () => {
   await assert.rejects(
     startServers({ ...baseConfig, certFile: 'missing-server.pem', keyFile: 'missing-server-key.pem' }),

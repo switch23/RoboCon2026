@@ -21,6 +21,8 @@ iPhoneから加速度を受け取って活動状態（Active／Idle）を判定�
 | `phone/index.html`、`phone/phone.mjs` | iPhoneのページ。加速度の取得、送信、画面ロックの防止 |
 | `phone/sample-buffer.mjs`、`phone/sender.mjs` | サンプルを作る・溜める処理と、送る処理。DOMに依存しないので、Nodeでテストできる |
 | `setup/handler.mjs` | iPhoneに登録するルート証明書を、`/setup` で配信する |
+| `presenter/hub.mjs` | 表示画面へのSSE `GET /api/events`。`samples` と `activity` を中継する |
+| `presenter/handler.mjs` | 表示画面 `/presenter/` を配信する。`activity-monitor/` のうち、画面が読むファイルだけ |
 
 `dog-api` と `sensor-api` は、`createServer(state)` で状態を差し替えられるので、単体でもテストできます。
 
@@ -29,12 +31,25 @@ iPhoneから加速度を受け取って活動状態（Active／Idle）を判定�
 | ポート | パス | 用途 |
 |---|---|---|
 | HTTP 8000 | `GET /event` | PiDogのポーリング先。`{"event":0\|1\|null}` を返す |
+| HTTP 8000 | `GET /presenter/` | 表示画面（`/presenter` は `/presenter/` へ転送する）。`monitor.js` などは起動時に読むので、`node build-monitor.mjs` のあとはサーバを再起動する |
+| HTTP 8000 | `GET /api/events` | 表示画面へのSSE。下記 |
 | HTTP 8000 | `GET /setup` | ルート証明書 `rootCA.pem` だけを返す（iPhoneに1回だけ登録する） |
 | HTTPS 8443 | `GET /phone` | iPhoneのページ |
 | HTTPS 8443 | `POST /sensor` | iPhoneからの加速度を受け取る |
 
 - `event` の値の意味は、`1` がActive、`0` がIdle、`null` が判定できない状態です。サーバを起動した直後は `null` です。
 - `/phone` と `POST /sensor` は、HTTPSでしか受け付けません。iPhoneのSafariは、HTTPSでないと加速度を取らせないためです。
+
+### `GET /api/events`（SSE）
+
+| イベント | 中身 | 送るタイミング |
+|---|---|---|
+| `activity` | `{"event":0\|1\|null}`（PiDogに見せている状態） | 接続した直後と、変わったとき |
+| `samples` | `{t,seq,x,y,z}` の配列をそのまま | `POST /sensor` を受け取るたび。接続した直後は、直近10秒分を1回で送る |
+
+- 15秒ごとに `: ping` を送ります。
+- 未送信の量が256KiBを超えたクライアントは切り離します。受信と判定は止めません。
+- 確認: `curl -N http://localhost:8000/api/events`
 
 ### `GET /setup`
 

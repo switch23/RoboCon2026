@@ -171,7 +171,7 @@ SSEのイベント（確定）：
 - 可能なら、直近10秒分のサンプルを送って波形の欠けを防ぐ。
 - 配信が詰まっても、サンプルの受信と判定は止めない。
 
-`activity` を送るために、状態の変化を通知する仕組み（`activity-state.mjs` の `subscribe()`）は用意済み（#16）。SSE自体は未実装。
+`activity` は、状態の変化を通知する仕組み（`activity-state.mjs` の `subscribe()`、#16）から送る。`samples` は `POST /sensor` で検証を通ったまとまりを、判定の前に中継する。実装は `server/presenter/`。
 
 ## 5. 活動判定（サーバ側）
 
