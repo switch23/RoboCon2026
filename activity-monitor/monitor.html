@@ -6,11 +6,26 @@
   <title>PiDogと散歩しよう！</title>
   <link rel="stylesheet" href="./style.css">
   <script defer src="./slides-data.js"></script>
+  <script defer src="./setup-data.js"></script>
   <script defer src="./monitor.js"></script>
 </head>
 <body>
   <main id="stage" aria-label="発表スライド" tabindex="0">
     <div id="slide-frame"><img id="slide-image" alt="読み込み中" draggable="false"></div>
+    <section id="setup" aria-label="スマホとPiDogの接続ガイド" hidden>
+      <header class="setup-header"><p class="eyebrow">INNU / CONNECTION GUIDE</p><h1>スマホを つなぐ</h1><span class="setup-note">リハーサル用。本番は次のページから</span></header>
+      <div class="setup-body">
+        <figure class="qr-card"><figcaption><b>①</b> 証明書を入れる<small>初回だけ</small></figcaption><div id="qr-setup" class="qr" role="img" aria-label="証明書のQRコード"></div><code id="url-setup"></code></figure>
+        <figure class="qr-card"><figcaption><b>②</b> センサーページを開く<small>毎回</small></figcaption><div id="qr-phone" class="qr" role="img" aria-label="センサーページのQRコード"></div><code id="url-phone"></code></figure>
+        <ol class="setup-steps">
+          <li>iPhoneのカメラで <b>①</b> を読み取り、設定アプリでプロファイルをインストール（初回のみ）</li>
+          <li>設定 → 一般 → 情報 → 証明書信頼設定 で <b>オンにする</b>（初回のみ）</li>
+          <li><b>②</b> を読み取り、ボタンを押して<b>モーションの許可</b>を出す</li>
+          <li>画面を点灯したまま、波形が動くことを確認</li>
+          <li>PiDogを起動：<code id="step-pidog">PIDOG_EVENT_API_BASE_URL=…</code></li>
+        </ol>
+      </div>
+    </section>
     <section id="monitor" class="monitor" aria-label="加速度と歩行判定のモニター" hidden>
       <header class="monitor-header">
         <div><p class="eyebrow">INNU / ACTIVITY MONITOR</p><h1>動きを、ひとつの波形に。</h1></div>

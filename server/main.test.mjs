@@ -9,6 +9,7 @@ const baseConfig = {
   host: '127.0.0.1',
   httpPort: 0,
   httpsPort: 0,
+  publicHost: 'procyon.local',
   certFile: null,
   keyFile: null,
   caRoot: join(tmpdir(), 'no-such-mkcert-caroot'),
@@ -89,6 +90,18 @@ test('serves the presenter page and relays activity over /api/events', async (t)
     text += decoder.decode(value, { stream: true });
   }
   assert.ok(text.startsWith('event: activity\ndata: {"event":null}\n\n'));
+});
+
+test('serves setup-data.js with the actual port and no phone URL without HTTPS', async (t) => {
+  const app = await startServers(baseConfig);
+  t.after(() => app.close());
+  const port = app.httpServer.address().port;
+
+  const response = await fetch(`http://127.0.0.1:${port}/presenter/setup-data.js`);
+  assert.equal(response.status, 200);
+  const script = await response.text();
+  assert.ok(script.includes(`"setupUrl":"http://procyon.local:${port}/setup"`));
+  assert.ok(script.includes('"phoneUrl":null'));
 });
 
 test('fails when the configured certificate cannot be read', async () => {

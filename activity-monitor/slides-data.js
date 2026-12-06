@@ -5,6 +5,10 @@ globalThis.INNU_SLIDES = {
   "sourceSha256": "bfb2564101bd3cedb8c842843b0fae04918236a8d60e387280f667c253527be3",
   "slides": [
     {
+      "title": "接続ガイド（リハーサル用。本番は2ページ目から）",
+      "kind": "setup"
+    },
+    {
       "title": "Pidogと散歩しよう！",
       "image": "./assets/slide-01.png",
       "kind": "slide"

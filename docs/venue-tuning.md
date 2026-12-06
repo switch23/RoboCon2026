@@ -116,6 +116,7 @@ npm start
 | 環境変数 | 既定値 | 変えるとき |
 |---|---|---|
 | `CAROOT` | `%LOCALAPPDATA%\mkcert` | 認証局を別のフォルダに作ったとき。`/setup` で配る `rootCA.pem` の場所 |
+| `PUBLIC_HOST` | `<PC名>.local` | 接続ガイドのQRコードに入るPCのアドレス。`.local` が引けない会場では、PCのIPアドレスにする（証明書にそのIPが入っている必要がある） |
 | `HTTP_PORT` | `8000` | 会場のPCで8000が使われていたとき。PiDogの `PIDOG_EVENT_API_BASE_URL` も合わせて変える |
 | `HTTPS_PORT` | `8443` | 会場のPCで8443が使われていたとき。iPhoneで開くURLも変わる |
 | `CERT_FILE`、`KEY_FILE` | なし | 証明書を作り直したとき。起動のたびに指定する |

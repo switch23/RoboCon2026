@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { homedir } from 'node:os';
+import { homedir, hostname } from 'node:os';
 import { join } from 'node:path';
 import { loadConfig, MAX_PHONE_BUFFER_MS } from './config.mjs';
 
@@ -11,6 +11,7 @@ test('defaults', () => {
     httpsPort: 8443,
     certFile: null,
     keyFile: null,
+    publicHost: `${hostname().toLowerCase()}.local`,
     caRoot: join('C:\\Users\\me\\AppData\\Local', 'mkcert'),
     activityThreshold: 1,
     warmupMs: 1000,
@@ -19,6 +20,11 @@ test('defaults', () => {
     sendIntervalMs: 100,
     requestTimeoutMs: 2000,
   });
+});
+
+test('PUBLIC_HOST overrides the <PC name>.local address used in the QR codes', () => {
+  assert.equal(loadConfig({ PUBLIC_HOST: '192.168.1.20' }).publicHost, '192.168.1.20');
+  assert.equal(loadConfig({ PUBLIC_HOST: '' }).publicHost, `${hostname().toLowerCase()}.local`);
 });
 
 test('CAROOT overrides the default mkcert folder', () => {

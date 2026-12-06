@@ -2,7 +2,7 @@
 //
 //   HTTP  :8000  GET /event    PiDogのポーリング先
 //                GET /setup    iPhoneに登録するルート証明書（rootCA.pem）
-//                GET /presenter/  表示画面（activity-monitor/）
+//                GET /presenter/  表示画面（activity-monitor/）。先頭ページは接続ガイド（QRコード）
 //                GET /api/events  表示画面へのSSE（samples、activity）
 //   HTTPS :8443  GET /phone    iPhoneのページ
 //                POST /sensor  iPhoneからの加速度
@@ -12,7 +12,6 @@
 import { readFileSync } from 'node:fs';
 import { createServer as createPlainServer } from 'node:http';
 import { createServer as createTlsServer } from 'node:https';
-import { hostname } from 'node:os';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createActivityState } from './activity-state.mjs';
@@ -56,8 +55,22 @@ function closeServer(server) {
 
 export async function startServers(config, state = createActivityState()) {
   const hub = createPresenterHub(state);
+  let httpsServer = null;
+  // 接続ガイドページのURL。ポートは待ち受けたあとの実際の値を使う。
+  const setupInfo = () => {
+    if (!httpServer.listening) return null;
+    return {
+      setupUrl: `http://${config.publicHost}:${httpServer.address().port}/setup`,
+      phoneUrl: httpsServer?.listening ? `https://${config.publicHost}:${httpsServer.address().port}/phone` : null,
+    };
+  };
   const httpServer = createPlainServer(
-    composeHandlers([createDogHandler(state), createSetupHandler(config), hub, createPresenterHandler()]),
+    composeHandlers([
+      createDogHandler(state),
+      createSetupHandler(config),
+      hub,
+      createPresenterHandler(undefined, { setupInfo }),
+    ]),
   );
 
   // 証明書は起動時に読む。指定したのに読めなければ、黙ってHTTPだけにせず失敗させる。
@@ -65,7 +78,7 @@ export async function startServers(config, state = createActivityState()) {
     ? { cert: readFileSync(config.certFile), key: readFileSync(config.keyFile) }
     : null;
   const sensorHandler = tls ? createSensorHandler(state, config, { onSamples: hub.publishSamples }) : null;
-  const httpsServer = tls
+  httpsServer = tls
     ? createTlsServer(tls, composeHandlers([createPhoneHandler(config), sensorHandler]))
     : null;
 
@@ -89,7 +102,7 @@ export async function startServers(config, state = createActivityState()) {
 async function main() {
   const config = loadConfig();
   const { httpServer, httpsServer } = await startServers(config);
-  const host = `${hostname().toLowerCase()}.local`;
+  const host = config.publicHost;
   const httpUrl = `http://${host}:${httpServer.address().port}`;
 
   console.log(`PiDog  ${httpUrl}/event`);

@@ -45,6 +45,26 @@ test('serves scripts, styles and slide images with the right types', async (t) =
   }
 });
 
+test('/presenter/setup-data.js is built from setupInfo on each request', async (t) => {
+  let info = null;
+  const server = createHttpServer([createPresenterHandler(undefined, { setupInfo: () => info })]);
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => {
+    server.closeAllConnections();
+    server.close();
+  });
+  const url = `http://127.0.0.1:${server.address().port}/presenter/setup-data.js`;
+
+  let response = await fetch(url);
+  assert.equal(response.headers.get('content-type'), 'text/javascript; charset=utf-8');
+  assert.equal(await response.text(), 'globalThis.INNU_SETUP = null;\n');
+
+  info = { setupUrl: 'http://pc.local:8000/setup', phoneUrl: 'https://pc.local:8443/phone' };
+  response = await fetch(url);
+  assert.match(await response.text(), /"phoneUrl":"https:\/\/pc\.local:8443\/phone"/);
+});
+
 test('HEAD returns headers only', async (t) => {
   const url = await start(t);
   const response = await fetch(`${url}/presenter/monitor.js`, { method: 'HEAD' });

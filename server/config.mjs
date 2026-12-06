@@ -5,6 +5,7 @@
 //   HTTPS_PORT  iPhone向け（既定 8443）
 //   CERT_FILE   サーバ証明書（PEM）のパス。KEY_FILEと必ず組で指定する
 //   KEY_FILE    サーバ証明書の秘密鍵（PEM）のパス
+//   PUBLIC_HOST iPhone・PiDogから見たPCのアドレス。接続ガイドのQRコードに入る（既定 <PC名>.local）
 //   CAROOT      mkcertの認証局のフォルダ。/setup で rootCA.pem を配る（既定 %LOCALAPPDATA%\mkcert）
 //
 //   ACTIVITY_THRESHOLD  Activeとみなす、基線との差の絶対値（m/s²、既定 1.0）
@@ -16,7 +17,7 @@
 //
 // 証明書を指定しないときはHTTPだけで起動する（iPhoneからは送れない）。
 
-import { homedir } from 'node:os';
+import { homedir, hostname } from 'node:os';
 import { join } from 'node:path';
 
 // iPhoneから送る本文がサーバの上限（64KiB）に収まる範囲。60Hzで5秒分なら約300件、約33KB。
@@ -66,6 +67,7 @@ export function loadConfig(env = process.env) {
     httpsPort: parsePort('HTTPS_PORT', env.HTTPS_PORT, 8443),
     certFile,
     keyFile,
+    publicHost: env.PUBLIC_HOST || `${hostname().toLowerCase()}.local`,
     caRoot: env.CAROOT || join(env.LOCALAPPDATA || homedir(), 'mkcert'),
     activityThreshold: parseNumber('ACTIVITY_THRESHOLD', env.ACTIVITY_THRESHOLD, 1, { positive: true }),
     warmupMs: parseNumber('WARMUP_MS', env.WARMUP_MS, 1000, { integer: true }),
