@@ -1,188 +1,190 @@
-import { SignalProcessor, demoSample } from './signal.mjs';
+import {SignalProcessor, demoSample} from './signal.mjs';
 
-const $ = id => document.getElementById(id);
-const canvas = $('wave');
-const ctx = canvas.getContext('2d');
-const processor = new SignalProcessor();
-let source = 'real';
-let mode = 'centered';
-let points = [];
-let lastArrival = 0;
-let latestTime = 0;
-let latestSequence = null;
-let currentSession = null;
-let forceGap = true;
-let serverConnected = false;
-let status = { phase: 'waiting', sampleCount: 0, sampleHz: 0, ageMs: null };
-let demoStart = 0;
-let nextDemoTime = 0;
-let demoCount = 0;
-let width = 1;
-let height = 1;
-let frameTime = 0;
+const $=id=>document.getElementById(id);
+const stage=$('stage'), frame=$('slide-frame'), picture=$('slide-image'), monitor=$('monitor');
+const canvas=$('wave'),ctx=canvas.getContext('2d');
+const processor=new SignalProcessor();
+const STALE_MS=1500;
+let deck=[],index=0,points=[],session=null,lastSequence=null,lastArrival=0,lastT=0,forceGap=true;
+let serverConnected=false,sensorPhase='waiting',activity=null,activityArrival=0;
+let demo=false,demoStart=0,nextDemoT=0,lastFrame=0,waveWidth=1,waveHeight=1;
+const fileMode=location.protocol==='file:';
+// Assets stay relative to monitor.html; APIs use the origin root even when
+// the page is served under /activity-monitor/ or another directory.
+const endpointRoot=fileMode?null:new URL('/',location.href);
 
-function resetSignal() {
-  points = [];
-  processor.reset();
-  lastArrival = 0;
-  latestSequence = null;
-  forceGap = true;
-  $('value').textContent = '—';
+function resetSignal(){points=[];processor.reset();lastSequence=null;lastArrival=0;lastT=0;forceGap=true;}
+function fit(){
+ const box=stage.getBoundingClientRect();
+ const width=Math.max(1,Math.min(box.width,box.height*16/9));
+ const height=width*9/16;
+ frame.style.width=width+'px';frame.style.height=height+'px';
+ if(deck[index]?.kind==='slide-monitor'){
+  Object.assign(monitor.style,{left:((box.width-width)/2+width*.05)+'px',top:((box.height-height)/2+height*397/720)+'px',width:(width*.9)+'px',height:(height*241/720)+'px'});
+ }
 }
-function addSample(sample) {
-  const point = processor.push(sample);
-  point.gap ||= forceGap || (latestSequence !== null && sample.seq !== undefined && sample.seq !== latestSequence + 1);
-  if (sample.seq !== undefined) latestSequence = sample.seq;
-  forceGap = false;
-  points.push(point);
-  latestTime = point.t;
-  points = points.filter(p => p.t > latestTime - 12000).slice(-2400);
+function show(next,{hash=true}={}){
+ index=Math.max(0,Math.min(deck.length-1,next));
+ const slide=deck[index];if(!slide)return;
+ const full=slide.kind==='monitor',embedded=slide.kind==='slide-monitor';
+ if(!full){picture.src=slide.image;picture.alt=slide.title;}
+ frame.hidden=full;
+ monitor.hidden=!full&&!embedded;
+ monitor.classList.toggle('embedded',embedded);
+ monitor.removeAttribute('style');
+ document.body.classList.toggle('monitor-page',full);
+ $('previous').disabled=index===0;$('next').disabled=index===deck.length-1;
+ $('page-count').textContent=`${index+1} / ${deck.length}`;
+ $('page-title').textContent=full?'ライブモニター':slide.title;
+ $('progress').style.width=((index+1)/deck.length*100)+'%';
+ stage.setAttribute('aria-label',`${index+1}枚目 ${full?'ライブモニター':slide.title}`);
+ if(hash){try{history.replaceState(null,'',`#${index+1}`);}catch{location.hash=String(index+1);}}
+ fit();updateState(performance.now());
 }
+function fromHash(){const number=Number(location.hash.slice(1));return Number.isInteger(number)&&number>0?number-1:0;}
+stage.addEventListener('click',e=>{if(!e.target.closest('button,a,input,select'))show(index+1);});
+$('previous').addEventListener('click',()=>show(index-1));
+$('next').addEventListener('click',()=>show(index+1));
+async function fullscreen(){try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen();}catch{$('fullscreen').title='ブラウザのF11でも全画面にできます';}}
+$('fullscreen').addEventListener('click',fullscreen);
+document.addEventListener('fullscreenchange',()=>{$('fullscreen').textContent=document.fullscreenElement?'戻す':'全画面';fit();});
+document.addEventListener('keydown',e=>{
+ if(e.altKey||e.ctrlKey||e.metaKey||e.target.closest('input,textarea,select'))return;
+ if(e.target.closest('button')&&(e.key===' '||e.key==='Enter'))return;
+ if(['ArrowRight','ArrowDown','PageDown',' ','Enter'].includes(e.key)){e.preventDefault();show(index+1);}
+ if(['ArrowLeft','ArrowUp','PageUp','Backspace'].includes(e.key)){e.preventDefault();show(index-1);}
+ if(e.key==='Home'){e.preventDefault();show(0);}
+ if(e.key==='End'){e.preventDefault();show(deck.length-1);}
+ if(e.key.toLowerCase()==='f'){e.preventDefault();fullscreen();}
+});
+window.addEventListener('resize',fit);window.addEventListener('hashchange',()=>show(fromHash(),{hash:false}));
 
-const phases = {
-  waiting: ['スマホ未接続', 'スマホからの信号を待っています', '右の接続手順から、センサー取得を開始してください。'],
-  starting: ['センサー待機中', '接続済み・センサーの値を待っています', 'スマホ側の権限と、画面が前面にあることを確認してください。'],
-  paused: ['スマホが背面・一時停止', 'センサー取得が一時停止しています', 'スマホの取得ページを前面に戻してください。'],
-  stopped: ['取得停止', 'スマホ側で取得を停止しました', 'スマホの「取得開始」で再開できます。'],
-  unavailable: ['センサー取得不可', '有効なセンサーデータがありません', 'スマホ側のメッセージと権限設定を確認してください。'],
-  stale: ['受信が途切れています', 'データの受信が途切れています', '画面ロック・Wi-Fi接続・スマホの取得状態を確認してください。'],
-};
-function updateReadings(now) {
-  const isDemo = source === 'demo';
-  const elapsed = lastArrival ? now - lastArrival : Infinity;
-  const live = isDemo || (serverConnected && status.phase === 'live' && elapsed < 1500);
-  const point = points.at(-1);
-  $('value').textContent = live && point ? point[mode].toFixed(2) : '—';
-  $('rate').textContent = isDemo ? '50.0' : live && status.sampleHz > 0 ? status.sampleHz.toFixed(1) : '—';
-  $('count').textContent = (isDemo ? demoCount : status.sampleCount || 0).toLocaleString('ja-JP');
-  const receivedAge = isDemo ? 0 : status.ageMs === null ? null : Math.max(status.ageMs, Number.isFinite(elapsed) ? elapsed : 0);
-  $('age').textContent = receivedAge === null ? '—' : receivedAge < 1000 ? `${Math.round(receivedAge)} ms` : `${(receivedAge / 1000).toFixed(1)} s`;
-  const pill = $('connection');
-  pill.className = `connection-pill${isDemo ? ' demo' : live ? ' live' : !serverConnected ? ' error' : ''}`;
-  pill.textContent = isDemo ? '人工データを再生中' : live ? '実機データ受信中' : !serverConnected ? 'サーバーへ再接続中' : (phases[status.phase] || phases.stale)[0];
-  $('empty-state').hidden = live && points.length > 0;
-  if (!live) {
-    const info = !serverConnected ? ['', 'サーバーとの接続が切れています', 'サーバーの起動状態を確認してください。自動的に再接続します。'] : phases[status.phase] || phases.stale;
-    $('empty-title').textContent = info[1];
-    $('empty-message').textContent = info[2];
-  }
-  const clipped = point && live && (mode === 'centered' ? Math.abs(point.centered) > 6 : point.raw > 20);
-  $('scale-label').textContent = `${mode === 'centered' ? '縦軸 ±6' : '縦軸 0–20'} m/s² · ${clipped ? '現在値は表示範囲外' : '固定スケール'}`;
+function addSample(sample){
+ if(!sample||!['t','x','y','z'].every(k=>Number.isFinite(sample[k])))return;
+ if(lastT&&sample.t<=lastT)return;
+ const point=processor.push(sample);
+ point.gap||=forceGap||(lastSequence!==null&&sample.seq!==undefined&&sample.seq!==lastSequence+1);
+ forceGap=false;if(sample.seq!==undefined)lastSequence=sample.seq;
+ points.push(point);lastT=sample.t;
+ points=points.filter(p=>p.t>lastT-12000).slice(-2400);
+ lastArrival=performance.now();
 }
-function draw(now) {
-  ctx.clearRect(0, 0, width, height);
-  const pad = { l: 44, r: 17, t: 32, b: 29 };
-  const w = width - pad.l - pad.r;
-  const h = height - pad.t - pad.b;
-  if (w < 1 || h < 1) return;
-  const min = mode === 'centered' ? -6 : 0;
-  const max = mode === 'centered' ? 6 : 20;
-  const yOf = value => pad.t + (max - value) / (max - min) * h;
-  ctx.font = '10px Consolas, monospace';
-  ctx.lineWidth = 1;
-  ctx.fillStyle = '#668089';
-  ctx.textAlign = 'right';
-  ctx.textBaseline = 'middle';
-  for (let j = 0; j <= 4; j++) {
-    const value = min + (max - min) * j / 4;
-    const y = yOf(value);
-    ctx.strokeStyle = value === 0 && mode === 'centered' ? '#335047' : '#203139';
-    ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(width - pad.r, y); ctx.stroke();
-    ctx.fillText(String(value), pad.l - 10, y);
-  }
-  ctx.textBaseline = 'top';
-  for (let j = 0; j <= 10; j++) {
-    const x = pad.l + w * j / 10;
-    ctx.strokeStyle = j % 2 === 0 ? '#203139' : '#17262d';
-    ctx.beginPath(); ctx.moveTo(x, pad.t); ctx.lineTo(x, height - pad.b); ctx.stroke();
-    if (j % 2 === 0) { ctx.textAlign = j === 0 ? 'left' : j === 10 ? 'right' : 'center'; ctx.fillText(j === 10 ? 'NOW' : `${j - 10}s`, x, height - pad.b + 11); }
-  }
-  const end = source === 'demo' ? now - demoStart : latestTime + (lastArrival ? now - lastArrival : 0);
-  const start = end - 10000;
-  ctx.save();
-  ctx.beginPath(); ctx.rect(pad.l, pad.t - 1, w, h + 2); ctx.clip();
-  ctx.strokeStyle = source === 'demo' ? '#eaba7e' : '#8ce7be';
-  ctx.lineWidth = 1.8; ctx.lineJoin = 'round';
-  ctx.shadowColor = source === 'demo' ? '#eaba7e55' : '#8ce7be55'; ctx.shadowBlur = 7;
-  ctx.beginPath();
-  let previous = null;
-  for (const p of points) {
-    if (p.t < start - 400 || p.t > end) continue;
-    const x = pad.l + (p.t - start) / 10000 * w;
-    const y = yOf(p[mode]);
-    if (!previous || p.gap || p.t - previous.t > 400) ctx.moveTo(x, y);
-    else ctx.lineTo(x, y);
-    previous = p;
-  }
-  ctx.stroke(); ctx.restore();
+const stream=fileMode?{close(){},addEventListener(){}}:new EventSource(new URL('api/events',endpointRoot));
+stream.onopen=()=>{serverConnected=true;forceGap=true;};
+stream.onerror=()=>{serverConnected=false;forceGap=true;};
+function dataOf(e){try{return JSON.parse(e.data);}catch{return null;}}
+stream.addEventListener('status',e=>{
+ const data=dataOf(e);if(!data)return;
+ sensorPhase=data.phase;
+ if(sensorPhase!=='live')forceGap=true;
+});
+stream.addEventListener('reset',e=>{const data=dataOf(e);if(!data)return;session=data.session;if(!demo)resetSignal();});
+stream.addEventListener('samples',e=>{
+ const data=dataOf(e);if(!data||demo||data.source!=='real'||!Array.isArray(data.samples))return;
+ if(session!==data.session){session=data.session;resetSignal();}
+ for(const sample of data.samples)addSample(sample);
+ sensorPhase='live';
+});
+function readActivity(data){
+ if(data?.valid===false||data?.state==='unknown')return null;
+ if(data?.event===1||data?.state==='walking')return true;
+ if(data?.event===0||data?.state==='stopped')return false;
+ return null;
 }
-new ResizeObserver(() => {
-  const rect = canvas.getBoundingClientRect();
-  width = rect.width; height = rect.height;
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  canvas.width = Math.round(width * dpr); canvas.height = Math.round(height * dpr);
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+stream.addEventListener('activity',e=>{activity=readActivity(dataOf(e));activityArrival=performance.now();});
+let activityTimer;
+async function pollActivity(){
+ if(fileMode)return;
+ try{
+  const response=await fetch(new URL('event',endpointRoot),{cache:'no-store',signal:AbortSignal.timeout(1500)});
+  if(!response.ok)throw new Error('Activity unavailable');
+  activity=readActivity(await response.json());activityArrival=performance.now();
+ }catch{activity=null;}
+ activityTimer=setTimeout(pollActivity,1000);
+}
+pollActivity();
+$('demo').addEventListener('click',()=>{
+ demo=!demo;resetSignal();demoStart=performance.now();nextDemoT=0;
+ $('demo').setAttribute('aria-pressed',String(demo));
+ $('demo').textContent=demo?'実データへ':'デモ';
+ monitor.classList.toggle('demo',demo);
+});
+function state(now){
+ const fresh=lastArrival>0&&now-lastArrival<STALE_MS;
+ const live=demo||(serverConnected&&sensorPhase==='live'&&fresh);
+ const walking=demo?((now-demoStart)/1000%16>=4&&(now-demoStart)/1000%16<12):live&&now-activityArrival<3000?activity:null;
+ return {live,walking};
+}
+function updateState(now){
+ const {live,walking}=state(now);
+ $('empty-wave').hidden=live&&points.length>0;
+ let label='スマホ未接続';
+ if(!serverConnected)label='サーバー未接続';
+ if(fileMode)label='ローカル表示';
+ else if(sensorPhase==='paused')label='スマホ一時停止';
+ else if(sensorPhase==='stopped')label='計測停止';
+ else if(lastArrival&&!live)label='受信が途切れています';
+ if(live)label='実データ受信中';if(demo)label='人工データ / DEMO';
+ $('connection').textContent=label;
+ $('connection').className='connection'+(demo?' demo':live?' live':'');
+ $('source-label').textContent=demo?'DEMO':'LIVE';
+ $('human-state').textContent=walking===true?'歩行中':walking===false?'停止中':'判定不可';
+ monitor.classList.toggle('unknown',walking===null);
+ $('dog').className='dog '+(walking===true?'walking':walking===false?'stopped':'unknown');
+ if(!live){
+  $('empty-title').textContent=lastArrival?'データの受信が途切れています':'スマホからの信号を待っています';
+  $('empty-detail').textContent=fileMode?'実データはサーバー経由で表示してください':sensorPhase==='paused'?'スマホの取得ページを前面に戻してください':'データが届くと波形を表示します';
+ }
+}
+new ResizeObserver(()=>{
+ const rect=canvas.getBoundingClientRect();if(rect.width<1||rect.height<1)return;
+ waveWidth=rect.width;waveHeight=rect.height;
+ const dpr=Math.min(window.devicePixelRatio||1,2);
+ canvas.width=Math.round(waveWidth*dpr);canvas.height=Math.round(waveHeight*dpr);
+ ctx.setTransform(dpr,0,0,dpr,0,0);
 }).observe(canvas);
-
-function frame(now) {
-  if (now - frameTime >= 1000 / 30) {
-    frameTime = now;
-    if (source === 'demo') {
-      const elapsed = now - demoStart;
-      if (elapsed - nextDemoTime > 400) { nextDemoTime = elapsed; forceGap = true; }
-      while (nextDemoTime <= elapsed) { addSample(demoSample(nextDemoTime)); demoCount++; nextDemoTime += 20; }
-      lastArrival = now;
-    }
-    updateReadings(now); draw(now);
-  }
-  requestAnimationFrame(frame);
+function draw(now){
+ ctx.clearRect(0,0,waveWidth,waveHeight);
+ const small=monitor.classList.contains('embedded');
+ const pad={l:small?27:40,r:12,t:12,b:small?17:27};
+ const w=waveWidth-pad.l-pad.r,h=waveHeight-pad.t-pad.b;if(w<1||h<1)return;
+ const yOf=v=>pad.t+(6-v)/12*h;
+ ctx.font=`${small?9:12}px "Meiryo UI",sans-serif`;ctx.textAlign='right';ctx.textBaseline='middle';ctx.lineWidth=1;
+ for(const v of [-6,-3,0,3,6]){
+  const y=yOf(v);ctx.strokeStyle=v===0?'#426259':'#243e43';ctx.beginPath();ctx.moveTo(pad.l,y);ctx.lineTo(waveWidth-pad.r,y);ctx.stroke();ctx.fillStyle='#86a39f';ctx.fillText(String(v),pad.l-8,y);
+ }
+ for(let i=0;i<=10;i++){
+  const x=pad.l+i*w/10;ctx.strokeStyle='#20353b';ctx.beginPath();ctx.moveTo(x,pad.t);ctx.lineTo(x,waveHeight-pad.b);ctx.stroke();
+  if(i%2===0){ctx.textAlign=i===0?'left':i===10?'right':'center';ctx.textBaseline='top';ctx.fillText(i===10?'NOW':`${i-10}s`,x,waveHeight-pad.b+7);}
+ }
+ const end=demo?now-demoStart:lastT+(lastArrival?now-lastArrival:0);const start=end-10000;
+ ctx.save();ctx.beginPath();ctx.rect(pad.l,pad.t,w,h);ctx.clip();ctx.beginPath();
+ let prev=null;
+ for(const point of points){
+  if(point.t<start-400||point.t>end)continue;
+  const x=pad.l+(point.t-start)/10000*w,y=yOf(point.centered);
+  if(!prev||point.gap||point.t-prev.t>400)ctx.moveTo(x,y);else ctx.lineTo(x,y);prev=point;
+ }
+ ctx.strokeStyle=demo?'#eaba7e':'#8ce7be';ctx.lineWidth=small?1.7:2.4;ctx.lineJoin='round';ctx.stroke();ctx.restore();
 }
-requestAnimationFrame(frame);
-
-for (const value of ['centered', 'raw']) $(value).addEventListener('click', () => {
-  mode = value;
-  for (const id of ['centered', 'raw']) { $(id).classList.toggle('selected', id === mode); $(id).setAttribute('aria-pressed', String(id === mode)); }
-  $('axis-label').textContent = mode === 'centered' ? '基線からの変動 · m/s²' : '重力込みノルム · m/s²';
-  $('formula').textContent = mode === 'centered' ? '√(x² + y² + z²) − 推定基線' : '√(x² + y² + z²)';
-});
-for (const input of document.querySelectorAll('input[name="source"]')) input.addEventListener('change', () => {
-  if (!input.checked) return;
-  source = input.value;
-  resetSignal();
-  const demo = source === 'demo';
-  demoStart = performance.now(); nextDemoTime = 0; demoCount = 0;
-  $('source-badge').textContent = demo ? '人工 / DEMO' : '実機 / LIVE';
-  $('source-badge').classList.toggle('demo', demo);
-  $('chart-watermark').textContent = demo ? 'SYNTHETIC / DEMO' : 'REAL SENSOR';
-  $('chart-watermark').classList.toggle('demo', demo);
-  $('source-help').textContent = demo ? '人工波形です。静止4秒・動作8秒・静止4秒を繰り返します。実センサーの値ではありません。' : 'スマホから届いた値だけを表示します。未接続時は空欄です。';
-});
-const stream = new EventSource('/api/events');
-stream.onopen = () => { serverConnected = true; forceGap = true; };
-stream.onerror = () => { serverConnected = false; forceGap = true; };
-stream.addEventListener('status', e => {
-  status = JSON.parse(e.data);
-  if (source === 'real' && status.phase !== 'live') forceGap = true;
-});
-stream.addEventListener('reset', e => {
-  currentSession = JSON.parse(e.data).session;
-  if (source === 'real') resetSignal();
-});
-stream.addEventListener('samples', e => {
-  const data = JSON.parse(e.data);
-  if (source !== 'real' || data.source !== 'real') return;
-  if (currentSession !== data.session) { currentSession = data.session; resetSignal(); }
-  for (const sample of data.samples) addSample(sample);
-  lastArrival = performance.now();
-  status.phase = 'live'; status.ageMs = 0;
-});
-try {
-  const response = await fetch('/api/config');
-  if (!response.ok) throw new Error('設定を取得できません');
-  const config = await response.json();
-  $('phone-url').value = config.phoneUrl || 'サーバーの設定が必要です';
-} catch { $('phone-url').value = 'サーバーへ接続できません'; }
-$('copy-url').addEventListener('click', async () => {
-  try { await navigator.clipboard.writeText($('phone-url').value); $('copy-message').textContent = 'URLをコピーしました。スマホへ共有してください。'; }
-  catch { $('phone-url').select(); $('copy-message').textContent = 'URLを選択しました。手動でコピーしてください。'; }
-});
+function animate(now){
+ if(now-lastFrame>=1000/30){
+  lastFrame=now;
+  if(demo){
+   const elapsed=now-demoStart;
+   if(elapsed-nextDemoT>400){nextDemoT=elapsed;forceGap=true;}
+   while(nextDemoT<=elapsed){addSample(demoSample(nextDemoT));nextDemoT+=20;}
+  }
+  if(!monitor.hidden){updateState(now);draw(now);}
+ }
+ requestAnimationFrame(animate);
+}
+requestAnimationFrame(animate);
+try{
+ const data=globalThis.INNU_SLIDES;
+ deck=data.slides;if(!Array.isArray(deck)||!deck.length)throw new Error('Empty deck');
+ // Preload images so a presentation click does not wait for a network request.
+ for(const slide of deck){const img=new Image();img.src=slide.image;}
+ show(fromHash(),{hash:false});
+}catch{$('load-error').hidden=false;}
+window.addEventListener('pagehide',()=>{clearTimeout(activityTimer);stream.close();},{once:true});
