@@ -1,9 +1,18 @@
 import assert from 'node:assert/strict';
 import { createServer } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { startServers } from './main.mjs';
 
-const baseConfig = { host: '127.0.0.1', httpPort: 0, httpsPort: 0, certFile: null, keyFile: null };
+const baseConfig = {
+  host: '127.0.0.1',
+  httpPort: 0,
+  httpsPort: 0,
+  certFile: null,
+  keyFile: null,
+  caRoot: join(tmpdir(), 'no-such-mkcert-caroot'),
+};
 
 test('without certificates, starts HTTP only and serves GET /event from shared state', async (t) => {
   const app = await startServers(baseConfig);
@@ -20,6 +29,17 @@ test('without certificates, starts HTTP only and serves GET /event from shared s
   assert.deepEqual(await response.json(), { event: 1 });
 });
 
+test('listening on :: accepts both IPv4 and IPv6 connections', async (t) => {
+  const app = await startServers({ ...baseConfig, host: '::' });
+  t.after(() => app.close());
+  const { port } = app.httpServer.address();
+
+  for (const host of ['127.0.0.1', '[::1]']) {
+    const response = await fetch(`http://${host}:${port}/event`, { signal: AbortSignal.timeout(1000) });
+    assert.deepEqual(await response.json(), { event: null }, host);
+  }
+});
+
 test('POST /sensor is not served over HTTP', async (t) => {
   const app = await startServers(baseConfig);
   t.after(() => app.close());
@@ -29,6 +49,21 @@ test('POST /sensor is not served over HTTP', async (t) => {
     body: JSON.stringify({ t: 0, x: 0, y: 0, z: 9.81 }),
   });
   assert.equal(response.status, 404);
+});
+
+test('serves /setup over HTTP but not /phone', async (t) => {
+  const app = await startServers(baseConfig);
+  t.after(() => app.close());
+  const url = `http://127.0.0.1:${app.httpServer.address().port}`;
+
+  // caRoot に rootCA.pem が無いので404だが、/setup のハンドラが応答している。
+  const setup = await fetch(`${url}/setup`);
+  assert.equal(setup.status, 404);
+  assert.match(await setup.text(), /rootCA.pem/);
+
+  const phone = await fetch(`${url}/phone`);
+  assert.equal(phone.status, 404);
+  assert.deepEqual(await phone.json(), { error: 'Not found' });
 });
 
 test('fails when the configured certificate cannot be read', async () => {

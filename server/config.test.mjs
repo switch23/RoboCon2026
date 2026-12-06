@@ -1,18 +1,44 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { loadConfig } from './config.mjs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+import { loadConfig, MAX_PHONE_BUFFER_MS } from './config.mjs';
 
 test('defaults', () => {
-  assert.deepEqual(loadConfig({}), {
-    host: '0.0.0.0',
+  assert.deepEqual(loadConfig({ LOCALAPPDATA: 'C:\\Users\\me\\AppData\\Local' }), {
+    host: '::',
     httpPort: 8000,
     httpsPort: 8443,
     certFile: null,
     keyFile: null,
+    caRoot: join('C:\\Users\\me\\AppData\\Local', 'mkcert'),
     activityThreshold: 1,
     warmupMs: 1000,
     sensorTimeoutMs: 0,
+    bufferMs: 2000,
+    sendIntervalMs: 100,
+    requestTimeoutMs: 2000,
   });
+});
+
+test('CAROOT overrides the default mkcert folder', () => {
+  assert.equal(loadConfig({ CAROOT: 'D:\\ca', LOCALAPPDATA: 'C:\\x' }).caRoot, 'D:\\ca');
+  assert.equal(loadConfig({}).caRoot, join(homedir(), 'mkcert'));
+});
+
+test('reads phone parameters from the environment', () => {
+  const config = loadConfig({ PHONE_BUFFER_MS: String(MAX_PHONE_BUFFER_MS), PHONE_SEND_INTERVAL_MS: '500' });
+  assert.equal(config.bufferMs, MAX_PHONE_BUFFER_MS);
+  assert.equal(config.sendIntervalMs, 500);
+});
+
+test('rejects phone parameters out of range', () => {
+  for (const value of ['0', String(MAX_PHONE_BUFFER_MS + 1), '1.5', 'abc']) {
+    assert.throws(() => loadConfig({ PHONE_BUFFER_MS: value }), RangeError, value);
+  }
+  for (const value of ['19', '1001', '100.5']) {
+    assert.throws(() => loadConfig({ PHONE_SEND_INTERVAL_MS: value }), RangeError, value);
+  }
 });
 
 test('reads detection parameters from the environment', () => {
