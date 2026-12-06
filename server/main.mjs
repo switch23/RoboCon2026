@@ -1,7 +1,9 @@
 // サーバのエントリポイント。1つのプロセスでHTTPとHTTPSを起動し、活動状態をメモリで共有する。
 //
 //   HTTP  :8000  GET /event    PiDogのポーリング先
-//   HTTPS :8443  POST /sensor  iPhoneからの加速度
+//                GET /setup    iPhoneに登録するルート証明書（rootCA.pem）
+//   HTTPS :8443  GET /phone    iPhoneのページ
+//                POST /sensor  iPhoneからの加速度
 //
 // 起動: node main.mjs（設定は config.mjs の環境変数を参照）
 
@@ -15,7 +17,9 @@ import { createActivityState } from './activity-state.mjs';
 import { loadConfig } from './config.mjs';
 import { createDogHandler } from './dog-api/server.mjs';
 import { composeHandlers } from './http-util.mjs';
+import { createPhoneHandler } from './phone/handler.mjs';
 import { createSensorHandler } from './sensor-api/server.mjs';
+import { createSetupHandler } from './setup/handler.mjs';
 
 function listen(server, port, host) {
   return new Promise((resolveListen, rejectListen) => {
@@ -27,6 +31,17 @@ function listen(server, port, host) {
   });
 }
 
+// '::'（IPv4とIPv6の両方）で待ち受けられないPC（IPv6が無効など）では、IPv4だけで待ち受ける。
+async function listenDualStack(server, port, host) {
+  try {
+    await listen(server, port, host);
+  } catch (error) {
+    if (host !== '::' || !['EAFNOSUPPORT', 'EADDRNOTAVAIL'].includes(error.code)) throw error;
+    console.warn(`IPv6で待ち受けできないため（${error.code}）、IPv4（0.0.0.0）だけで待ち受けます`);
+    await listen(server, port, '0.0.0.0');
+  }
+}
+
 function closeServer(server) {
   if (!server?.listening) return Promise.resolve();
   return new Promise((resolveClose) => {
@@ -36,14 +51,18 @@ function closeServer(server) {
 }
 
 export async function startServers(config, state = createActivityState()) {
-  const httpServer = createPlainServer(composeHandlers([createDogHandler(state)]));
+  const httpServer = createPlainServer(
+    composeHandlers([createDogHandler(state), createSetupHandler(config)]),
+  );
 
   // 証明書は起動時に読む。指定したのに読めなければ、黙ってHTTPだけにせず失敗させる。
   const tls = config.certFile
     ? { cert: readFileSync(config.certFile), key: readFileSync(config.keyFile) }
     : null;
   const sensorHandler = tls ? createSensorHandler(state, config) : null;
-  const httpsServer = tls ? createTlsServer(tls, composeHandlers([sensorHandler])) : null;
+  const httpsServer = tls
+    ? createTlsServer(tls, composeHandlers([createPhoneHandler(config), sensorHandler]))
+    : null;
 
   const close = async () => {
     sensorHandler?.close();
@@ -51,8 +70,8 @@ export async function startServers(config, state = createActivityState()) {
   };
 
   try {
-    await listen(httpServer, config.httpPort, config.host);
-    if (httpsServer) await listen(httpsServer, config.httpsPort, config.host);
+    await listenDualStack(httpServer, config.httpPort, config.host);
+    if (httpsServer) await listenDualStack(httpsServer, config.httpsPort, config.host);
   } catch (error) {
     await close();
     throw error;
@@ -65,14 +84,17 @@ async function main() {
   const config = loadConfig();
   const { httpServer, httpsServer } = await startServers(config);
   const host = `${hostname().toLowerCase()}.local`;
+  const httpUrl = `http://${host}:${httpServer.address().port}`;
 
-  console.log(`HTTP  http://${host}:${httpServer.address().port}/event （PiDog）`);
+  console.log(`PiDog  ${httpUrl}/event`);
+  console.log(`証明書 ${httpUrl}/setup （${config.caRoot} の rootCA.pem）`);
   if (httpsServer) {
-    console.log(`HTTPS https://${host}:${httpsServer.address().port}/sensor （iPhone）`);
+    console.log(`iPhone https://${host}:${httpsServer.address().port}/phone`);
     console.log(
       `判定: しきい値 ${config.activityThreshold} m/s²、ウォームアップ ${config.warmupMs} ms、` +
         `途絶 ${config.sensorTimeoutMs > 0 ? `${config.sensorTimeoutMs} ms` : '判定しない'}`,
     );
+    console.log(`iPhone: 送信間隔 ${config.sendIntervalMs} ms、溜める時間 ${config.bufferMs} ms`);
   } else {
     console.warn('CERT_FILE / KEY_FILE が未指定のため、HTTPSは起動しません（iPhoneからは送れません）');
   }
