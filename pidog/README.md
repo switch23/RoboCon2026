@@ -55,9 +55,11 @@ sudo python3 main.py
 ローカルのディレクトリ名とSunFounderライブラリのPythonパッケージ名がどちらも`pidog`のため、
 このディレクトリはPythonパッケージ化せず、`main.py`を直接起動する構成にしています。
 実機実行時は、SunFounderの`pidog`とGPIO/I2C等の依存関係を利用できるPython環境を使ってください。
-状態遷移用イベントは、環境変数`PIDOG_EVENT_API_BASE_URL`の`/event`へ1秒ごとにGETして取得します。
+活動状態は環境変数`PIDOG_EVENT_API_BASE_URL`の`/event`へ1秒ごとにGETして取得します。
 未設定時の接続先は仮置きの`http://localhost:8000`です。200レスポンスは
-`{"event": 0}`（IdlingEvent）、`{"event": 1}`（ActiveEvent）、`{"event": null}`（無視）の形式を想定しています。
+`{"event": 0}`（アイドリング）、`{"event": 1}`（活動中）、`{"event": null}`（状態更新なし）の形式を想定しています。
+同じ状態が続く場合にイベントを毎回積むことはありません。アイドリングに変化した時点から5秒経過するごとに`IdlingEvent`を積み、
+活動中への変化時のみ`ActiveEvent`を積みます。
 
 ## 状態マシンの実機サブシステムテスト
 

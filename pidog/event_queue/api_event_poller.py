@@ -2,12 +2,14 @@ import json
 import logging
 from math import isfinite
 from threading import Event
+from time import monotonic
+from typing import Callable
 from urllib.error import URLError
 from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 
 from .event_queue import EventQueue
-from .events import ActiveEvent, IdlingEvent
+from .producer import ActivityEventProducer
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -23,6 +25,8 @@ class ApiEventPoller:
         api_base_url: str,
         poll_interval_seconds: float = 1.0,
         request_timeout_seconds: float = 2.0,
+        idling_interval_seconds: float = 5.0,
+        clock: Callable[[], float] = monotonic,
     ) -> None:
         if not isfinite(poll_interval_seconds) or poll_interval_seconds <= 0:
             raise ValueError("poll_interval_seconds must be finite and greater than zero")
@@ -44,6 +48,11 @@ class ApiEventPoller:
         self._event_api_url = f"{api_base_url.rstrip('/')}/event"
         self._poll_interval_seconds = poll_interval_seconds
         self._request_timeout_seconds = request_timeout_seconds
+        self._clock = clock
+        self._activity_event_producer = ActivityEventProducer(
+            event_queue,
+            idling_interval_seconds=idling_interval_seconds,
+        )
 
     def poll_once(self) -> bool:
         request = Request(
@@ -68,12 +77,15 @@ class ApiEventPoller:
         if event_value is None:
             return False
         if type(event_value) is int and event_value == 0:
-            self._event_queue.enqueue(IdlingEvent())
+            is_active = False
         elif type(event_value) is int and event_value == 1:
-            self._event_queue.enqueue(ActiveEvent())
+            is_active = True
         else:
             raise EventApiError("event API 'event' must be 0, 1, or null")
-        return True
+        return self._activity_event_producer.observe(
+            is_active,
+            timestamp=self._clock(),
+        )
 
     def run(self, stop_event: Event) -> None:
         while not stop_event.is_set():

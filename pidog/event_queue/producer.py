@@ -20,7 +20,7 @@ class ActivityEventProducer:
         self._next_idling_event_at: float | None = None
         self._last_observed_at: float | None = None
 
-    def observe(self, is_active: bool, timestamp: float | None = None) -> None:
+    def observe(self, is_active: bool, timestamp: float | None = None) -> bool:
         if not isinstance(is_active, bool):
             raise TypeError("is_active must be a bool")
 
@@ -35,32 +35,37 @@ class ActivityEventProducer:
             self._is_active = is_active
             if is_active:
                 self._event_queue.enqueue(ActiveEvent(occurred_at=observed_at))
+                return True
             else:
                 self._next_idling_event_at = (
                     observed_at + self._idling_interval_seconds
                 )
-            return
+                return False
 
         if is_active:
             if not self._is_active:
-                self._enqueue_due_idling_events(observed_at)
                 self._event_queue.enqueue(ActiveEvent(occurred_at=observed_at))
                 self._next_idling_event_at = None
+                self._is_active = True
+                return True
             self._is_active = True
-            return
+            return False
 
         if self._is_active:
             self._is_active = False
             self._next_idling_event_at = (
                 observed_at + self._idling_interval_seconds
             )
-            return
+            return False
 
-        self._enqueue_due_idling_events(observed_at)
+        return self._enqueue_due_idling_events(observed_at)
 
-    def _enqueue_due_idling_events(self, observed_at: float) -> None:
+    def _enqueue_due_idling_events(self, observed_at: float) -> bool:
         next_event_at = self._next_idling_event_at
+        enqueued = False
         while next_event_at is not None and observed_at >= next_event_at:
             self._event_queue.enqueue(IdlingEvent(occurred_at=next_event_at))
+            enqueued = True
             next_event_at += self._idling_interval_seconds
         self._next_idling_event_at = next_event_at
+        return enqueued

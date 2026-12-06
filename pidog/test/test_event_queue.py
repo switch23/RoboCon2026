@@ -72,19 +72,18 @@ class ActivityEventProducerTests(unittest.TestCase):
         with self.assertRaises(Empty):
             event_queue.dequeue(timeout=0)
 
-    def test_emits_due_idling_events_before_active_event(self) -> None:
+    def test_active_event_cancels_pending_idling_ticks(self) -> None:
         event_queue = EventQueue()
         producer = ActivityEventProducer(event_queue)
 
         producer.observe(False, timestamp=0)
         producer.observe(True, timestamp=12)
 
-        events = [event_queue.dequeue(timeout=0) for _ in range(3)]
-        self.assertEqual(
-            [type(event) for event in events],
-            [IdlingEvent, IdlingEvent, ActiveEvent],
-        )
-        self.assertEqual([event.occurred_at for event in events], [5, 10, 12])
+        event = event_queue.dequeue(timeout=0)
+        self.assertIsInstance(event, ActiveEvent)
+        self.assertEqual(event.occurred_at, 12)
+        with self.assertRaises(Empty):
+            event_queue.dequeue(timeout=0)
 
     def test_rejects_non_monotonic_observation_timestamps(self) -> None:
         producer = ActivityEventProducer(EventQueue())
