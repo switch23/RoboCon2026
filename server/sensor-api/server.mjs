@@ -1,10 +1,9 @@
-import { SignalProcessor } from '../../activity-monitor/signal.mjs';
 import { createHttpServer, requestPath, sendJson } from '../http-util.mjs';
+import { createDetector } from './detector.mjs';
+import { createSensorReceiver } from './receiver.mjs';
 
-// 仮実装：1サンプルずつ受け取り、基線との差でActive/Idleを判定する。
-// まとめて受信する形と判定器の分離はPR-Bで行う。
-const ACTIVITY_THRESHOLD = 1;
-const MAX_BODY_BYTES = 16 * 1024;
+// iPhoneから溜めて送られる量の上限（最大5秒、60Hzで約300件、1件あたり約70バイト）に余裕を見た値。
+export const MAX_BODY_BYTES = 64 * 1024;
 
 async function readJson(request) {
   const chunks = [];
@@ -19,19 +18,36 @@ async function readJson(request) {
   return JSON.parse(Buffer.concat(chunks).toString('utf8'));
 }
 
-function isSensorSample(payload) {
+function isSensorSample(sample) {
   return (
-    payload !== null &&
-    typeof payload === 'object' &&
-    Number.isFinite(payload.t) &&
-    Number.isFinite(payload.x) &&
-    Number.isFinite(payload.y) &&
-    Number.isFinite(payload.z)
+    sample !== null &&
+    typeof sample === 'object' &&
+    Number.isFinite(sample.t) &&
+    Number.isSafeInteger(sample.seq) &&
+    sample.seq >= 0 &&
+    Number.isFinite(sample.x) &&
+    Number.isFinite(sample.y) &&
+    Number.isFinite(sample.z)
   );
 }
 
-export function createSensorHandler(state) {
-  const signalProcessor = new SignalProcessor();
+function isSensorBatch(payload) {
+  return (
+    payload !== null &&
+    typeof payload === 'object' &&
+    Array.isArray(payload.samples) &&
+    payload.samples.every(isSensorSample)
+  );
+}
+
+// POST /sensor：{"samples":[{t,seq,x,y,z}, ...]} を受け取り、{"event":0|1|null} を返す。
+// options: { activityThreshold, warmupMs, sensorTimeoutMs }（config.mjs の値）
+export function createSensorHandler(state, options = {}) {
+  const receiver = createSensorReceiver({
+    state,
+    detector: createDetector({ threshold: options.activityThreshold, warmupMs: options.warmupMs }),
+    timeoutMs: options.sensorTimeoutMs,
+  });
 
   async function handle(request, response) {
     let payload;
@@ -45,20 +61,18 @@ export function createSensorHandler(state) {
       return;
     }
 
-    if (!isSensorSample(payload)) {
+    // 1件でも不正なサンプルがあれば、まとまり全体を受け付けない。
+    if (!isSensorBatch(payload)) {
       sendJson(response, 400, {
-        error: 'Sensor sample must contain finite numeric t, x, y, and z values',
+        error: 'Body must be {"samples":[...]} with finite numeric t, x, y, z and a non-negative integer seq',
       });
       return;
     }
 
-    const { centered } = signalProcessor.push(payload);
-    const event = Math.abs(centered) >= ACTIVITY_THRESHOLD ? 1 : 0;
-    state.set(event);
-    sendJson(response, 200, { event, centered });
+    sendJson(response, 200, { event: receiver.receive(payload.samples) });
   }
 
-  return (request, response) => {
+  function handler(request, response) {
     if (requestPath(request) !== '/sensor') return false;
 
     if (request.method !== 'POST') {
@@ -74,9 +88,15 @@ export function createSensorHandler(state) {
       }
     });
     return true;
-  };
+  }
+
+  handler.close = receiver.close;
+  return handler;
 }
 
-export function createServer(state) {
-  return createHttpServer([createSensorHandler(state)]);
+export function createServer(state, options = {}) {
+  const handler = createSensorHandler(state, options);
+  const server = createHttpServer([handler]);
+  server.on('close', handler.close);
+  return server;
 }

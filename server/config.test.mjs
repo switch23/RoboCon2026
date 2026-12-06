@@ -9,7 +9,28 @@ test('defaults', () => {
     httpsPort: 8443,
     certFile: null,
     keyFile: null,
+    activityThreshold: 1,
+    warmupMs: 1000,
+    sensorTimeoutMs: 0,
   });
+});
+
+test('reads detection parameters from the environment', () => {
+  const config = loadConfig({ ACTIVITY_THRESHOLD: '1.5', WARMUP_MS: '0', SENSOR_TIMEOUT_MS: '3000' });
+  assert.equal(config.activityThreshold, 1.5);
+  assert.equal(config.warmupMs, 0);
+  assert.equal(config.sensorTimeoutMs, 3000);
+});
+
+test('rejects invalid detection parameters', () => {
+  for (const value of ['0', '-1', 'abc', 'Infinity']) {
+    assert.throws(() => loadConfig({ ACTIVITY_THRESHOLD: value }), RangeError, value);
+  }
+  for (const name of ['WARMUP_MS', 'SENSOR_TIMEOUT_MS']) {
+    for (const value of ['-1', '1.5', 'abc']) {
+      assert.throws(() => loadConfig({ [name]: value }), RangeError, `${name}=${value}`);
+    }
+  }
 });
 
 test('reads ports, host, and certificate paths from the environment', () => {
