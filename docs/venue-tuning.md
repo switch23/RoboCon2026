@@ -33,7 +33,7 @@ npm start
 | iPhoneの画面で「エラー」に「応答なし」が頻繁に出て、「未送信」が増え続ける | `PHONE_SEND_INTERVAL_MS` | 長くする（例：100 → 200）。1回の通信でまとめて送る量が増え、通信の回数が減る |
 | 通信が戻ったときに、古い動きでActiveになる | `PHONE_BUFFER_MS` | 短くする（例：2000 → 1000） |
 | 通信が少し途切れるだけで、判定が「判定中」に戻る | `PHONE_BUFFER_MS` | 長くする（例：2000 → 3000）。あわせて `WARMUP_MS` も見る |
-| 立ち止まってからLevel3になるまでが、長すぎる／短すぎる | PiDogの `idling_interval_seconds` | 下の「PiDog側」を参照 |
+| 立ち止まってからLevel3になるまでが、長すぎる／短すぎる | PiDogの `PIDOG_IDLING_INTERVAL_SECONDS` | 下の「PiDog側」を参照 |
 
 ## サーバ側（環境変数）
 
@@ -120,15 +120,27 @@ npm start
 | `HTTPS_PORT` | `8443` | 会場のPCで8443が使われていたとき。iPhoneで開くURLも変わる |
 | `CERT_FILE`、`KEY_FILE` | なし | 証明書を作り直したとき。起動のたびに指定する |
 
-## PiDog側（今はコードの変更が必要）
+## PiDog側
 
-次の値は、`ApiEventPoller` の引数として渡せます。
-ただし、`pidog/main.py` では既定値のまま使っていて、環境変数では変えられません。会場で変えるなら、`main.py` を書き換えてPiDogを再起動します。
-環境変数で変えられるようにするかは、`docs/server-requirements.md` の未解決事項5で検討中です。
+環境変数で指定し、PiDogを再起動すると反映されます。起動時に、使う値が表示されます。
+
+```bash
+sudo PIDOG_EVENT_API_BASE_URL=http://procyon.local:8000 \
+     PIDOG_IDLING_INTERVAL_SECONDS=5 \
+     python3 main.py
+```
+
+`sudo` は環境変数を引き継ぎません。`export` だけでは渡らないので、上のようにコマンドへ直接指定してください（`sudo -E` は、`sudo` の設定によっては拒否されます）。起動時の表示が `Event API: http://procyon.local:8000` になっていれば、渡せています。
+
+| 環境変数 | 既定値 | 意味 |
+|---|---|---|
+| `PIDOG_EVENT_API_BASE_URL` | `http://localhost:8000`（未設定だと警告） | サーバの接続先。PiDogからは `localhost` でPCに届かないので、必ず指定する |
+| `PIDOG_IDLING_INTERVAL_SECONDS` | `5` | Idleが続いたとき、この間隔でレベルを1つ上げる（Level0 → 1 → 2 → 3）。0以下や数値でない値は、起動時にエラー |
+
+`ApiEventPoller` の次の引数は、今もコードの変更が必要です。
 
 | 引数 | 既定値 | 意味 |
 |---|---|---|
-| `idling_interval_seconds` | `5.0` | Idleが続いたとき、この間隔でレベルを1つ上げる（Level0 → 1 → 2 → 3） |
 | `poll_interval_seconds` | `1.0` | サーバに状態を取りにいく間隔 |
 | `request_timeout_seconds` | `2.0` | サーバの応答を待つ時間 |
 
