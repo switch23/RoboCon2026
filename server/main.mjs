@@ -2,6 +2,8 @@
 //
 //   HTTP  :8000  GET /event    PiDogのポーリング先
 //                GET /setup    iPhoneに登録するルート証明書（rootCA.pem）
+//                GET /presenter/  表示画面（activity-monitor/）
+//                GET /api/events  表示画面へのSSE（samples、activity）
 //   HTTPS :8443  GET /phone    iPhoneのページ
 //                POST /sensor  iPhoneからの加速度
 //
@@ -18,6 +20,8 @@ import { loadConfig } from './config.mjs';
 import { createDogHandler } from './dog-api/server.mjs';
 import { composeHandlers } from './http-util.mjs';
 import { createPhoneHandler } from './phone/handler.mjs';
+import { createPresenterHandler } from './presenter/handler.mjs';
+import { createPresenterHub } from './presenter/hub.mjs';
 import { createSensorHandler } from './sensor-api/server.mjs';
 import { createSetupHandler } from './setup/handler.mjs';
 
@@ -51,20 +55,22 @@ function closeServer(server) {
 }
 
 export async function startServers(config, state = createActivityState()) {
+  const hub = createPresenterHub(state);
   const httpServer = createPlainServer(
-    composeHandlers([createDogHandler(state), createSetupHandler(config)]),
+    composeHandlers([createDogHandler(state), createSetupHandler(config), hub, createPresenterHandler()]),
   );
 
   // 証明書は起動時に読む。指定したのに読めなければ、黙ってHTTPだけにせず失敗させる。
   const tls = config.certFile
     ? { cert: readFileSync(config.certFile), key: readFileSync(config.keyFile) }
     : null;
-  const sensorHandler = tls ? createSensorHandler(state, config) : null;
+  const sensorHandler = tls ? createSensorHandler(state, config, { onSamples: hub.publishSamples }) : null;
   const httpsServer = tls
     ? createTlsServer(tls, composeHandlers([createPhoneHandler(config), sensorHandler]))
     : null;
 
   const close = async () => {
+    hub.close();
     sensorHandler?.close();
     await Promise.all([closeServer(httpServer), closeServer(httpsServer)]);
   };
@@ -87,6 +93,7 @@ async function main() {
   const httpUrl = `http://${host}:${httpServer.address().port}`;
 
   console.log(`PiDog  ${httpUrl}/event`);
+  console.log(`画面   ${httpUrl}/presenter/`);
   console.log(`証明書 ${httpUrl}/setup （${config.caRoot} の rootCA.pem）`);
   if (httpsServer) {
     console.log(`iPhone https://${host}:${httpsServer.address().port}/phone`);

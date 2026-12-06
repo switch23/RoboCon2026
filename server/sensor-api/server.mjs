@@ -42,7 +42,8 @@ function isSensorBatch(payload) {
 
 // POST /sensor：{"samples":[{t,seq,x,y,z}, ...]} を受け取り、{"event":0|1|null} を返す。
 // options: { activityThreshold, warmupMs, sensorTimeoutMs }（config.mjs の値）
-export function createSensorHandler(state, options = {}) {
+// hooks.onSamples: 検証を通ったサンプルのまとまりを、判定の前に受け取る（表示画面への中継用）
+export function createSensorHandler(state, options = {}, { onSamples } = {}) {
   const receiver = createSensorReceiver({
     state,
     detector: createDetector({ threshold: options.activityThreshold, warmupMs: options.warmupMs }),
@@ -67,6 +68,13 @@ export function createSensorHandler(state, options = {}) {
         error: 'Body must be {"samples":[...]} with finite numeric t, x, y, z and a non-negative integer seq',
       });
       return;
+    }
+
+    // 表示画面への中継。失敗しても、受信と判定は止めない。
+    try {
+      onSamples?.(payload.samples);
+    } catch (error) {
+      console.error('onSamples failed:', error);
     }
 
     sendJson(response, 200, { event: receiver.receive(payload.samples) });
@@ -94,8 +102,8 @@ export function createSensorHandler(state, options = {}) {
   return handler;
 }
 
-export function createServer(state, options = {}) {
-  const handler = createSensorHandler(state, options);
+export function createServer(state, options = {}, hooks = {}) {
+  const handler = createSensorHandler(state, options, hooks);
   const server = createHttpServer([handler]);
   server.on('close', handler.close);
   return server;

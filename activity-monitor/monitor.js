@@ -41,12 +41,11 @@ const stage=$('stage'), frame=$('slide-frame'), picture=$('slide-image'), monito
 const canvas=$('wave'),ctx=canvas.getContext('2d');
 const processor=new SignalProcessor();
 const STALE_MS=1500;
-let deck=[],index=0,points=[],session=null,lastSequence=null,lastArrival=0,lastT=0,forceGap=true;
-let serverConnected=false,sensorPhase='waiting',activity=null,activityArrival=0;
+let deck=[],index=0,points=[],lastSequence=null,lastArrival=0,lastT=0,forceGap=true;
+let serverConnected=false,activity=null;
 let demo=false,demoStart=0,nextDemoT=0,lastFrame=0,waveWidth=1,waveHeight=1;
 const fileMode=location.protocol==='file:';
-// Assets stay relative to monitor.html; APIs use the origin root even when
-// the page is served under /activity-monitor/ or another directory.
+// Assets stay relative to monitor.html; the SSE endpoint uses the origin root.
 const endpointRoot=fileMode?null:new URL('/',location.href);
 
 function resetSignal(){points=[];processor.reset();lastSequence=null;lastArrival=0;lastT=0;forceGap=true;}
@@ -109,36 +108,19 @@ const stream=fileMode?{close(){},addEventListener(){}}:new EventSource(new URL('
 stream.onopen=()=>{serverConnected=true;forceGap=true;};
 stream.onerror=()=>{serverConnected=false;forceGap=true;};
 function dataOf(e){try{return JSON.parse(e.data);}catch{return null;}}
-stream.addEventListener('status',e=>{
- const data=dataOf(e);if(!data)return;
- sensorPhase=data.phase;
- if(sensorPhase!=='live')forceGap=true;
-});
-stream.addEventListener('reset',e=>{const data=dataOf(e);if(!data)return;session=data.session;if(!demo)resetSignal();});
+// samples: the relayed batch as a bare array of {t,seq,x,y,z}. A reconnect replays the last
+// 10 s; addSample skips what was already drawn (t must increase).
 stream.addEventListener('samples',e=>{
- const data=dataOf(e);if(!data||demo||data.source!=='real'||!Array.isArray(data.samples))return;
- if(session!==data.session){session=data.session;resetSignal();}
- for(const sample of data.samples)addSample(sample);
- sensorPhase='live';
+ const data=dataOf(e);if(!data||demo||!Array.isArray(data))return;
+ for(const sample of data)addSample(sample);
 });
+// activity: {"event":0|1|null} = what PiDog is shown (1 Active, 0 Idle, null unknown).
 function readActivity(data){
- if(data?.valid===false||data?.state==='unknown')return null;
- if(data?.event===1||data?.state==='walking')return true;
- if(data?.event===0||data?.state==='stopped')return false;
+ if(data?.event===1)return true;
+ if(data?.event===0)return false;
  return null;
 }
-stream.addEventListener('activity',e=>{activity=readActivity(dataOf(e));activityArrival=performance.now();});
-let activityTimer;
-async function pollActivity(){
- if(fileMode)return;
- try{
-  const response=await fetch(new URL('event',endpointRoot),{cache:'no-store',signal:AbortSignal.timeout(1500)});
-  if(!response.ok)throw new Error('Activity unavailable');
-  activity=readActivity(await response.json());activityArrival=performance.now();
- }catch{activity=null;}
- activityTimer=setTimeout(pollActivity,1000);
-}
-pollActivity();
+stream.addEventListener('activity',e=>{activity=readActivity(dataOf(e));});
 $('demo').addEventListener('click',()=>{
  demo=!demo;resetSignal();demoStart=performance.now();nextDemoT=0;
  $('demo').setAttribute('aria-pressed',String(demo));
@@ -147,8 +129,8 @@ $('demo').addEventListener('click',()=>{
 });
 function state(now){
  const fresh=lastArrival>0&&now-lastArrival<STALE_MS;
- const live=demo||(serverConnected&&sensorPhase==='live'&&fresh);
- const walking=demo?((now-demoStart)/1000%16>=4&&(now-demoStart)/1000%16<12):live&&now-activityArrival<3000?activity:null;
+ const live=demo||(serverConnected&&fresh);
+ const walking=demo?((now-demoStart)/1000%16>=4&&(now-demoStart)/1000%16<12):live?activity:null;
  return {live,walking};
 }
 function updateState(now){
@@ -157,8 +139,6 @@ function updateState(now){
  let label='スマホ未接続';
  if(!serverConnected)label='サーバー未接続';
  if(fileMode)label='ローカル表示';
- else if(sensorPhase==='paused')label='スマホ一時停止';
- else if(sensorPhase==='stopped')label='計測停止';
  else if(lastArrival&&!live)label='受信が途切れています';
  if(live)label='実データ受信中';if(demo)label='人工データ / DEMO';
  $('connection').textContent=label;
@@ -169,7 +149,7 @@ function updateState(now){
  $('dog').className='dog '+(walking===true?'walking':walking===false?'stopped':'unknown');
  if(!live){
   $('empty-title').textContent=lastArrival?'データの受信が途切れています':'スマホからの信号を待っています';
-  $('empty-detail').textContent=fileMode?'実データはサーバー経由で表示してください':sensorPhase==='paused'?'スマホの取得ページを前面に戻してください':'データが届くと波形を表示します';
+  $('empty-detail').textContent=fileMode?'実データはサーバー経由で表示してください':'データが届くと波形を表示します';
  }
 }
 new ResizeObserver(()=>{
@@ -223,6 +203,6 @@ try{
  for(const slide of deck){const img=new Image();img.src=slide.image;}
  show(fromHash(),{hash:false});
 }catch{$('load-error').hidden=false;}
-window.addEventListener('pagehide',()=>{clearTimeout(activityTimer);stream.close();},{once:true});
+window.addEventListener('pagehide',()=>{stream.close();},{once:true});
 
 })().catch(console.error);
