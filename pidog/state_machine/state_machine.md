@@ -35,6 +35,7 @@ Level0Stateへ復帰します。停止中の`ActiveEvent`と`IdlingEvent`では�
 `ActivityEventProducer.observe(is_active, timestamp=None)`は、APIポーラーが取得した活動状態を定期的に受け取ります。
 同じ状態の応答ではイベントを重複して積まず、活動中への変化時だけ`ActiveEvent`を積みます。
 アイドリングへの変化後は5秒間待ち、その後アイドリングが続いている間、5秒ごとに`IdlingEvent`を積みます。
+APIが`null`を返した場合は状態マシンの状態を維持し、アイドリング計時だけをリセットします。
 `TouchStopEventProducer`は頭部のデュアルタッチ入力を監視し、タッチ開始時に`StopEvent`を一度積みます。
 タッチ解除後の次のタッチで再度イベントを積みます。
 

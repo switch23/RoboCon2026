@@ -75,6 +75,9 @@ class ApiEventPoller:
 
         event_value = payload["event"]
         if event_value is None:
+            self._activity_event_producer.reset_idling_timer(
+                timestamp=self._clock(),
+            )
             return False
         if type(event_value) is int and event_value == 0:
             is_active = False
