@@ -25,11 +25,7 @@ class ActivityEventProducer:
             raise TypeError("is_active must be a bool")
 
         observed_at = monotonic() if timestamp is None else timestamp
-        if not isfinite(observed_at):
-            raise ValueError("timestamp must be finite")
-        if self._last_observed_at is not None and observed_at < self._last_observed_at:
-            raise ValueError("timestamp must not move backwards")
-        self._last_observed_at = observed_at
+        self._validate_timestamp(observed_at)
 
         if self._is_active is None:
             self._is_active = is_active
@@ -60,6 +56,14 @@ class ActivityEventProducer:
 
         return self._enqueue_due_idling_events(observed_at)
 
+    def reset_idling_timer(self, timestamp: float | None = None) -> None:
+        observed_at = monotonic() if timestamp is None else timestamp
+        self._validate_timestamp(observed_at)
+        if self._is_active is False:
+            self._next_idling_event_at = (
+                observed_at + self._idling_interval_seconds
+            )
+
     def _enqueue_due_idling_events(self, observed_at: float) -> bool:
         next_event_at = self._next_idling_event_at
         enqueued = False
@@ -69,3 +73,13 @@ class ActivityEventProducer:
             next_event_at += self._idling_interval_seconds
         self._next_idling_event_at = next_event_at
         return enqueued
+
+    def _validate_timestamp(self, timestamp: float) -> None:
+        if not isfinite(timestamp):
+            raise ValueError("timestamp must be finite")
+        if (
+            self._last_observed_at is not None
+            and timestamp < self._last_observed_at
+        ):
+            raise ValueError("timestamp must not move backwards")
+        self._last_observed_at = timestamp

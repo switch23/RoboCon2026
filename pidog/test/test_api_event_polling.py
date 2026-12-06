@@ -100,6 +100,54 @@ class ApiEventPollingTests(unittest.TestCase):
         with self.assertRaises(Empty):
             self.event_queue.dequeue(timeout=0)
 
+    def test_null_resets_idle_timer_without_enqueuing_an_event(self) -> None:
+        responses = iter(
+            [
+                b'{"event": 0}',
+                b'{"event": null}',
+                b'{"event": 0}',
+                b'{"event": 0}',
+            ]
+        )
+        with patch(
+            "event_queue.api_event_poller.urlopen",
+            side_effect=lambda *args, **kwargs: FakeResponse(200, next(responses)),
+        ):
+            self.assertFalse(self.api_poller.poll_once())
+            self.clock.advance(4.9)
+            self.assertFalse(self.api_poller.poll_once())
+            self.clock.advance(0.1)
+            self.assertFalse(self.api_poller.poll_once())
+            self.clock.advance(4.9)
+            self.assertTrue(self.api_poller.poll_once())
+
+        event = self.event_queue.dequeue(timeout=0)
+        self.assertIsInstance(event, IdlingEvent)
+        self.assertEqual(event.occurred_at, 9.9)
+        with self.assertRaises(Empty):
+            self.event_queue.dequeue(timeout=0)
+
+    def test_null_does_not_change_state_machine_state(self) -> None:
+        state_machine = StateMachine()
+        state_machine.handle_event(StopEvent())
+        state_machine.handle_event(IdlingEvent())
+        state_machine.handle_event(IdlingEvent())
+        previous_state = state_machine.current_state
+        poller = PollingLoop(
+            self.event_queue,
+            state_machine,
+            api_event_poller=self.api_poller,
+        )
+
+        with patch(
+            "event_queue.api_event_poller.urlopen",
+            return_value=FakeResponse(200, b'{"event": null}'),
+        ):
+            self.assertFalse(self.api_poller.poll_once())
+        self.assertIsNone(poller.poll_once())
+
+        self.assertIs(state_machine.current_state, previous_state)
+
     def test_rejects_non_200_and_invalid_event_payloads(self) -> None:
         responses = (
             FakeResponse(503, b'{"event": 0}'),
