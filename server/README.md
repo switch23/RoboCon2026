@@ -22,7 +22,8 @@ iPhoneから加速度を受け取って活動状態（Active／Idle）を判定�
 | `phone/sample-buffer.mjs`、`phone/sender.mjs` | サンプルを作る・溜める処理と、送る処理。DOMに依存しないので、Nodeでテストできる |
 | `setup/handler.mjs` | iPhoneに登録するルート証明書を、`/setup` で配信する |
 | `presenter/hub.mjs` | 表示画面へのSSE `GET /api/events`。`samples` と `activity` を中継する |
-| `presenter/handler.mjs` | 表示画面 `/presenter/` を配信する。`activity-monitor/` のうち、画面が読むファイルだけ |
+| `presenter/handler.mjs` | 表示画面 `/presenter/` を配信する。`activity-monitor/` のうち、画面が読むファイルだけ。`/presenter/setup-data.js`（接続ガイドのURLとQR）は毎回作る |
+| `presenter/setup-info.mjs` | 接続ガイドページ用に、URLとQRコード（SVG）を作る。QRの生成は `vendor/qrcode-generator/`（MIT、取り込みコピー）を使う |
 
 `dog-api` と `sensor-api` は、`createServer(state)` で状態を差し替えられるので、単体でもテストできます。
 
@@ -155,6 +156,7 @@ npm start
 | `HTTPS_PORT` | `8443` | HTTPSのポート |
 | `CERT_FILE` | なし | サーバ証明書（PEM）のパス。`KEY_FILE` と組で指定する |
 | `KEY_FILE` | なし | サーバ証明書の秘密鍵（PEM）のパス |
+| `PUBLIC_HOST` | `<PC名>.local` | 接続ガイドのQRコードと起動ログに出すPCのアドレス |
 | `CAROOT` | `%LOCALAPPDATA%\mkcert` | `/setup` で配る `rootCA.pem` があるフォルダ。`mkcert -CAROOT` と同じ場所にする |
 | `ACTIVITY_THRESHOLD` | `1` | Activeとみなす、基線との差の絶対値（m/s²） |
 | `WARMUP_MS` | `1000` | リセットしてから判定を始めるまでの時間（ms）。その間は `null` |

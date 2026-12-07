@@ -1,7 +1,7 @@
 import {SignalProcessor, demoSample} from './signal.mjs';
 
 const $=id=>document.getElementById(id);
-const stage=$('stage'), frame=$('slide-frame'), picture=$('slide-image'), monitor=$('monitor');
+const stage=$('stage'), frame=$('slide-frame'), picture=$('slide-image'), monitor=$('monitor'), setup=$('setup');
 const canvas=$('wave'),ctx=canvas.getContext('2d');
 const processor=new SignalProcessor();
 const STALE_MS=1500;
@@ -25,13 +25,15 @@ function fit(){
 function show(next,{hash=true}={}){
  index=Math.max(0,Math.min(deck.length-1,next));
  const slide=deck[index];if(!slide)return;
- const full=slide.kind==='monitor',embedded=slide.kind==='slide-monitor';
- if(!full){picture.src=slide.image;picture.alt=slide.title;}
- frame.hidden=full;
+ const full=slide.kind==='monitor',embedded=slide.kind==='slide-monitor',guide=slide.kind==='setup';
+ if(!full&&!guide){picture.src=slide.image;picture.alt=slide.title;}
+ frame.hidden=full||guide;
+ setup.hidden=!guide;
  monitor.hidden=!full&&!embedded;
  monitor.classList.toggle('embedded',embedded);
  monitor.removeAttribute('style');
  document.body.classList.toggle('monitor-page',full);
+ document.body.classList.toggle('setup-page',guide);
  $('previous').disabled=index===0;$('next').disabled=index===deck.length-1;
  $('page-count').textContent=`${index+1} / ${deck.length}`;
  $('page-title').textContent=full?'ライブモニター':slide.title;
@@ -160,11 +162,22 @@ function animate(now){
  requestAnimationFrame(animate);
 }
 requestAnimationFrame(animate);
+// 接続ガイド。URLとQRはサーバが setup-data.js で渡す（直接開いたときや未起動のときは無い）。
+function fillSetup(){
+ const info=globalThis.INNU_SETUP;
+ const put=(qr,url,svg,text,missing)=>{$(qr).innerHTML=svg||'<span class="qr-missing">'+missing+'</span>';$(url).textContent=text||'';};
+ put('qr-setup','url-setup',info?.setupQr,info?.setupUrl,'サーバ経由で開くと表示されます');
+ put('qr-phone','url-phone',info?.phoneQr,info?.phoneUrl,info?.setupUrl?'HTTPS未起動（証明書の設定を確認）':'サーバ経由で開くと表示されます');
+ let origin='http://<PC名>.local:8000';
+ try{origin=new URL(info.setupUrl).origin;}catch{}
+ $('step-pidog').textContent='PIDOG_EVENT_API_BASE_URL='+origin;
+}
 try{
  const data=globalThis.INNU_SLIDES;
  deck=data.slides;if(!Array.isArray(deck)||!deck.length)throw new Error('Empty deck');
  // Preload images so a presentation click does not wait for a network request.
- for(const slide of deck){const img=new Image();img.src=slide.image;}
+ for(const slide of deck){if(slide.image){const img=new Image();img.src=slide.image;}}
+ fillSetup();
  show(fromHash(),{hash:false});
 }catch{$('load-error').hidden=false;}
 window.addEventListener('pagehide',()=>{stream.close();},{once:true});

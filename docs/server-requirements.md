@@ -154,6 +154,7 @@ POST /sensor
 | 通信方式 | `GET /api/events`（SSE） | 確定 |
 | `/api/config` | 作らない | 確定 |
 | スライドショー | サーバから静的コンテンツとして配信する（例：`/presenter/slides/`）。レイアウトは別の担当者 | 確定 |
+| 接続ガイドページ | スライドの先頭ページ。QRコード2つ（①証明書 `/setup`、②`/phone`）と手順を表示する。QR①は常に出しておく。本番は2ページ目から始める。URLとQRはサーバが `/presenter/setup-data.js` で渡す（`<PC名>.local` は環境変数 `PUBLIC_HOST` で上書きできる）。QR生成には取り込みのライブラリ `qrcode-generator`（MIT、`server/vendor/`）を使う | 実装済 |
 | 手動操作 | 作らない（画面からサーバへのAPIは不要） | 確定 |
 | デモデータ | 既存の画面の機能を残す。画面の中だけで動く | 確定 |
 
