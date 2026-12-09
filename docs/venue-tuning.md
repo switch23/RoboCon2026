@@ -9,9 +9,14 @@
 
 ```powershell
 cd server
+.\start.ps1 -Env ACTIVITY_THRESHOLD=1.5,WARMUP_MS=500,SENSOR_TIMEOUT_MS=3000
+```
+
+`start.ps1` は、環境変数を設定してサーバを起動します（証明書の用意なども行います。詳しくは `server/README.md`）。`npm start` で起動するときは、次のように環境変数を自分で設定します。
+
+```powershell
+cd server
 $env:ACTIVITY_THRESHOLD = "1.5"
-$env:WARMUP_MS = "500"
-$env:SENSOR_TIMEOUT_MS = "3000"
 npm start
 ```
 
