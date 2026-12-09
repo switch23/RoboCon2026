@@ -73,7 +73,8 @@ function Confirm-Tool {
 }
 
 # --- 引数の環境変数（KEY=VALUE）を先に反映する -----------------------------------
-foreach ($pair in $Env) {
+# start.cmd 経由（powershell -File）だと、A=1,B=2 が1つの文字列で届くので、カンマでも分ける。
+foreach ($pair in ($Env | ForEach-Object { $_ -split ',' } | Where-Object { $_ })) {
     $index = $pair.IndexOf('=')
     if ($index -lt 1) { throw "-Env は KEY=VALUE の形で指定してください: $pair" }
     $key = $pair.Substring(0, $index)

@@ -14,6 +14,7 @@ test('defaults', () => {
     publicHost: `${hostname().toLowerCase()}.local`,
     caRoot: join('C:\\Users\\me\\AppData\\Local', 'mkcert'),
     activityThreshold: 1,
+    activityHoldMs: 1500,
     warmupMs: 1000,
     sensorTimeoutMs: 0,
     bufferMs: 2000,
@@ -48,9 +49,10 @@ test('rejects phone parameters out of range', () => {
 });
 
 test('reads detection parameters from the environment', () => {
-  const config = loadConfig({ ACTIVITY_THRESHOLD: '1.5', WARMUP_MS: '0', SENSOR_TIMEOUT_MS: '3000' });
+  const config = loadConfig({ ACTIVITY_THRESHOLD: '1.5', WARMUP_MS: '0', SENSOR_TIMEOUT_MS: '3000', ACTIVITY_HOLD_MS: '800' });
   assert.equal(config.activityThreshold, 1.5);
   assert.equal(config.warmupMs, 0);
+  assert.equal(config.activityHoldMs, 800);
   assert.equal(config.sensorTimeoutMs, 3000);
 });
 

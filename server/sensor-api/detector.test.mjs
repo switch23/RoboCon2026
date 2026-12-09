@@ -31,11 +31,11 @@ test('warmupMs = 0 judges from the first sample', () => {
 });
 
 test('switches between 0 and 1 around the threshold', () => {
-  const detector = createDetector({ threshold: 1, warmupMs: 0 });
+  const detector = createDetector({ threshold: 1, warmupMs: 0, holdMs: 0 });
   pushAll(detector, samples(0, 120));
   assert.equal(detector.push({ seq: 120, t: 2004, ...MOVING }).event, 1);
 
-  const below = createDetector({ threshold: 1, warmupMs: 0 });
+  const below = createDetector({ threshold: 1, warmupMs: 0, holdMs: 0 });
   pushAll(below, samples(0, 120));
   assert.equal(below.push({ seq: 120, t: 2004, x: 0, y: 0, z: 10.5 }).event, 0);
 });
@@ -88,4 +88,29 @@ test('reset() clears seq tracking and restarts the warmup', () => {
   const result = detector.push({ seq: 50, t: 9000, ...STILL });
   assert.equal(result.accepted, true);
   assert.equal(result.event, null);
+});
+
+test('holds Active for holdMs after the last sample over the threshold', () => {
+  const detector = createDetector({ threshold: 1, warmupMs: 0, holdMs: 1000 });
+  pushAll(detector, samples(0, 120));
+  assert.equal(detector.push({ seq: 120, t: 2004, ...MOVING }).event, 1);
+  // 揺れが基線に近づいても（波の谷）、保持の間はActive。
+  const quiet = pushAll(detector, samples(121, 30, { x: 0, y: 0, z: 12.9 }, 2020.7));
+  assert.ok(quiet.every((r) => r.event === 1));
+});
+
+test('returns to Idle once holdMs has passed without exceeding the threshold', () => {
+  const detector = createDetector({ threshold: 1, warmupMs: 0, holdMs: 500 });
+  pushAll(detector, samples(0, 120));
+  detector.push({ seq: 120, t: 2004, ...MOVING });
+  // 基線が新しい値に追いつくまで静止を続ける。
+  const rest = pushAll(detector, samples(121, 120, MOVING, 2020.7));
+  assert.equal(rest.at(-1).event, 0);
+});
+
+test('a gap clears the hold', () => {
+  const detector = createDetector({ threshold: 1, warmupMs: 0, holdMs: 5000 });
+  pushAll(detector, samples(0, 120));
+  assert.equal(detector.push({ seq: 120, t: 2004, ...MOVING }).event, 1);
+  assert.equal(detector.push({ seq: 121, t: 3000, ...STILL }).event, 0);
 });

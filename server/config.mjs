@@ -9,6 +9,7 @@
 //   CAROOT      mkcertの認証局のフォルダ。/setup で rootCA.pem を配る（既定 %LOCALAPPDATA%\mkcert）
 //
 //   ACTIVITY_THRESHOLD  Activeとみなす、基線との差の絶対値（m/s²、既定 1.0）
+//   ACTIVITY_HOLD_MS    しきい値を超えてから、Activeを保つ時間（ms、既定 1500）。0なら1サンプルごとに判定
 //   WARMUP_MS           リセット後に判定を始めるまでの時間（ms、既定 1000）。その間は null
 //   SENSOR_TIMEOUT_MS   サンプルが届かないと途絶とみなし null にするまでの時間（ms、既定 0＝判定しない）
 //
@@ -70,6 +71,7 @@ export function loadConfig(env = process.env) {
     publicHost: env.PUBLIC_HOST || `${hostname().toLowerCase()}.local`,
     caRoot: env.CAROOT || join(env.LOCALAPPDATA || homedir(), 'mkcert'),
     activityThreshold: parseNumber('ACTIVITY_THRESHOLD', env.ACTIVITY_THRESHOLD, 1, { positive: true }),
+    activityHoldMs: parseNumber('ACTIVITY_HOLD_MS', env.ACTIVITY_HOLD_MS, 1500, { integer: true }),
     warmupMs: parseNumber('WARMUP_MS', env.WARMUP_MS, 1000, { integer: true }),
     sensorTimeoutMs: parseNumber('SENSOR_TIMEOUT_MS', env.SENSOR_TIMEOUT_MS, 0, { integer: true }),
     bufferMs: parseNumber('PHONE_BUFFER_MS', env.PHONE_BUFFER_MS, 2000, {

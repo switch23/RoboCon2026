@@ -41,12 +41,16 @@ function isSensorBatch(payload) {
 }
 
 // POST /sensor：{"samples":[{t,seq,x,y,z}, ...]} を受け取り、{"event":0|1|null} を返す。
-// options: { activityThreshold, warmupMs, sensorTimeoutMs }（config.mjs の値）
+// options: { activityThreshold, activityHoldMs, warmupMs, sensorTimeoutMs }（config.mjs の値）
 // hooks.onSamples: 検証を通ったサンプルのまとまりを、判定の前に受け取る（表示画面への中継用）
 export function createSensorHandler(state, options = {}, { onSamples } = {}) {
   const receiver = createSensorReceiver({
     state,
-    detector: createDetector({ threshold: options.activityThreshold, warmupMs: options.warmupMs }),
+    detector: createDetector({
+      threshold: options.activityThreshold,
+      warmupMs: options.warmupMs,
+      holdMs: options.activityHoldMs,
+    }),
     timeoutMs: options.sensorTimeoutMs,
   });
 
