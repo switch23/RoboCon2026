@@ -48,11 +48,26 @@ uv run python -m unittest discover -s test -t . -p "test_*.py"
 SunFounderの`pidog`ライブラリとそのハードウェア依存関係をセットアップしたRaspberry Pi上で、
 このディレクトリに移動して実行します。
 
+`start.sh` で起動します。`git pull`、サーバへの接続確認、`sudo` への環境変数の受け渡しをまとめて行います。
+
 ```bash
-sudo PIDOG_EVENT_API_BASE_URL=http://procyon.local:8000 python3 main.py
+cd pidog
+cp pidog.env.example pidog.env     # 初回だけ。pidog.env に接続先を書く（Git管理外）
+./start.sh                         # 実行権限が無いときは bash start.sh
 ```
 
-`sudo`は環境変数を引き継がないため、`export`した値は渡りません。上のようにコマンドへ直接指定するか、`sudo -E`を使ってください。（`sudo -E`は、`sudo`の設定によっては拒否されることがあります。）
+- 接続先は、`pidog.env` の `PIDOG_EVENT_API_BASE_URL` に書きます。例：`http://<PC名>.local:8000`、`.local` が引けないときは `http://<PCのIPアドレス>:8000`。
+  - 既定値は持ちません（PC名をリポジトリに書かないため）。未指定だとエラーで止まります。
+  - 引数でも指定できます（`./start.sh http://<PC名>.local:8000`）。優先順位は、引数、呼び出し時の環境変数、`pidog.env` の順です。
+- 起動前に `GET /event` が届くか確認し、届かなければ原因（名前が引けない、接続できない、HTTPエラー）を表示して止まります。
+- オプション：`--no-pull`（`git pull` しない）、`--skip-check`（接続確認しない）、`--dry-run`（`git pull` と起動をせず、接続確認と起動コマンドの表示だけ行う）。
+- `git pull` に失敗したときは警告を出し、手元のコードで続けます。
+
+手で起動するときは、`sudo` が環境変数を引き継がないため、コマンドへ直接指定します。`export` した値は渡りません（`sudo -E` は、`sudo` の設定によっては拒否されることがあります）。
+
+```bash
+sudo PIDOG_EVENT_API_BASE_URL=http://<PC名>.local:8000 python3 main.py
+```
 
 ローカルのディレクトリ名とSunFounderライブラリのPythonパッケージ名がどちらも`pidog`のため、
 このディレクトリはPythonパッケージ化せず、`main.py`を直接起動する構成にしています。

@@ -238,3 +238,6 @@ __marimo__/
 *.pem
 *.key
 certs/
+
+# PiDog側の設定ファイル（接続先を書く）。テンプレートは pidog/pidog.env.example
+pidog/pidog.env
