@@ -1,0 +1,2 @@
+# シェルスクリプトはCRLFだとLinux（Raspberry Pi）で動かないため、常にLFで扱う
+*.sh text eol=lf

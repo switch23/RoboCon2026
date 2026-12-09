@@ -123,15 +123,19 @@ npm start
 
 ## PiDog側
 
-環境変数で指定し、PiDogを再起動すると反映されます。起動時に、使う値が表示されます。
+`pidog/pidog.env`（`pidog.env.example` をコピーして作る。Git管理外）に書き、`./start.sh` で起動し直すと反映されます。起動時に、使う値が表示されます。
 
 ```bash
-sudo PIDOG_EVENT_API_BASE_URL=http://procyon.local:8000 \
-     PIDOG_IDLING_INTERVAL_SECONDS=5 \
-     python3 main.py
+cd pidog
+./start.sh                                # pidog.env の値で起動する
+./start.sh http://<PC名>.local:8000        # 接続先だけ引数で上書きする
 ```
 
-`sudo` は環境変数を引き継ぎません。`export` だけでは渡らないので、上のようにコマンドへ直接指定してください（`sudo -E` は、`sudo` の設定によっては拒否されます）。起動時の表示が `Event API: http://procyon.local:8000` になっていれば、渡せています。
+`start.sh` は `sudo` に環境変数を直接渡すので、`export` が渡らない問題を気にする必要はありません。手で起動するときは、コマンドへ直接指定します（`sudo -E` は、`sudo` の設定によっては拒否されます）。起動時の表示が `Event API: http://<PC名>.local:8000` になっていれば、渡せています。
+
+```bash
+sudo PIDOG_EVENT_API_BASE_URL=http://<PC名>.local:8000      PIDOG_IDLING_INTERVAL_SECONDS=5      python3 main.py
+```
 
 | 環境変数 | 既定値 | 意味 |
 |---|---|---|
