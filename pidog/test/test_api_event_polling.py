@@ -38,6 +38,7 @@ class ApiEventPollingTests(unittest.TestCase):
         self.api_poller = ApiEventPoller(
             self.event_queue,
             api_base_url="http://example.test/api/",
+            idling_interval_seconds=5.0,
             clock=self.clock,
         )
 

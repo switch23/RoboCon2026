@@ -9,7 +9,7 @@ class ActivityEventProducer:
     def __init__(
         self,
         event_queue: EventQueue,
-        idling_interval_seconds: float = 5.0,
+        idling_interval_seconds: float = 1.0,
     ) -> None:
         if not isfinite(idling_interval_seconds) or idling_interval_seconds <= 0:
             raise ValueError("idling_interval_seconds must be finite and greater than zero")
