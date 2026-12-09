@@ -103,7 +103,7 @@ iPhoneから加速度を受け取って活動状態（Active／Idle）を判定�
   - リセットしたあと、または計測が0.4秒を超えて途切れたあと、`WARMUP_MS` が経つまで。時間はサンプルの `t` で数えます。
   - `SENSOR_TIMEOUT_MS` を設定していて、その時間サンプルが届かなかったとき。サーバの時計で数え、判定器もリセットします。
 - 判定は今は仮実装です。
-  - 合成加速度から時定数1秒の基線を差し引き、差の絶対値が `ACTIVITY_THRESHOLD` 以上なら `1` とします。
+  - 合成加速度から時定数1秒の基線を差し引き、差の絶対値が `ACTIVITY_THRESHOLD` 以上のサンプルが、直近 `ACTIVITY_HOLD_MS` 以内にあれば `1` とします。
   - 時間窓とヒステリシスによる本実装（#13）は、`detector.mjs` の `push()` と `reset()` の形を保ったまま差し替えます。
 
 ## かんたん起動（start.ps1）
@@ -189,6 +189,7 @@ npm start
 | `PUBLIC_HOST` | `<PC名>.local` | 接続ガイドのQRコードと起動ログに出すPCのアドレス |
 | `CAROOT` | `%LOCALAPPDATA%\mkcert` | `/setup` で配る `rootCA.pem` があるフォルダ。`mkcert -CAROOT` と同じ場所にする |
 | `ACTIVITY_THRESHOLD` | `1` | Activeとみなす、基線との差の絶対値（m/s²） |
+| `ACTIVITY_HOLD_MS` | `1500` | しきい値を超えてから、Activeを保つ時間（ms）。0なら1サンプルごとに判定 |
 | `WARMUP_MS` | `1000` | リセットしてから判定を始めるまでの時間（ms）。その間は `null` |
 | `SENSOR_TIMEOUT_MS` | `0` | サンプルが届かないと途絶とみなして `null` にするまでの時間（ms）。`0` のときは判定しない |
 | `PHONE_BUFFER_MS` | `2000` | iPhoneで送れずに溜まったサンプルを残す時間（ms、最大5000） |

@@ -11,17 +11,22 @@ export const RESEND_WINDOW = 1000;
 // - リセット後や計測の途切れ（signal.mjsのGAP_MS超）の後は、基線が落ち着くまでの warmupMs の間 null を返す。
 // - 時間はすべてサンプルの t（iPhone側の計測時刻）で数える。
 //
-// 仮の判定：合成加速度から時定数 tauSeconds の基線を差し引き、差の絶対値が threshold 以上なら1。
-// 時間窓とヒステリシスによる本実装（#13）は、push() と reset() の形を保ったまま差し替える。
-export function createDetector({ threshold = 1, warmupMs = 1000, tauSeconds = 1 } = {}) {
+// 判定：合成加速度から時定数 tauSeconds の基線を差し引き、差の絶対値が threshold 以上のサンプルが
+// 直近 holdMs 以内にあれば1、なければ0。
+// 歩行の加速度は波になり、0付近を通る瞬間はしきい値を下回る。1サンプルずつ判定すると、歩いていても
+// その瞬間にIdleを返してしまうため、最後にしきい値を超えてから holdMs の間はActiveを保つ
+// （直近 holdMs の |centered| の最大値で判定するのと同じ）。holdMs = 0 なら1サンプルごとの判定。
+export function createDetector({ threshold = 1, warmupMs = 1000, tauSeconds = 1, holdMs = 1500 } = {}) {
   const processor = new SignalProcessor(tauSeconds);
   let lastSeq = null;
   let warmupStart = null;
+  let lastExceedT = null;
 
   function reset() {
     processor.reset();
     lastSeq = null;
     warmupStart = null;
+    lastExceedT = null;
   }
 
   function isRestart(seq) {
@@ -38,10 +43,18 @@ export function createDetector({ threshold = 1, warmupMs = 1000, tauSeconds = 1 
     lastSeq = sample.seq;
 
     const { centered, gap } = processor.push(sample);
-    if (gap) warmupStart = sample.t;
+    if (gap) {
+      warmupStart = sample.t;
+      lastExceedT = null;
+    }
 
     const warmingUp = sample.t - warmupStart < warmupMs;
-    const event = warmingUp ? null : Math.abs(centered) >= threshold ? 1 : 0;
+    let event = null;
+    if (!warmingUp) {
+      if (Math.abs(centered) >= threshold) lastExceedT = sample.t;
+      const holding = lastExceedT !== null && sample.t - lastExceedT < holdMs;
+      event = lastExceedT === sample.t || holding ? 1 : 0;
+    }
     return { accepted: true, event, centered };
   }
 

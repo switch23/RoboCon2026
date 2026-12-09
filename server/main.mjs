@@ -111,7 +111,7 @@ async function main() {
   if (httpsServer) {
     console.log(`iPhone https://${host}:${httpsServer.address().port}/phone`);
     console.log(
-      `判定: しきい値 ${config.activityThreshold} m/s²、ウォームアップ ${config.warmupMs} ms、` +
+      `判定: しきい値 ${config.activityThreshold} m/s²、保持 ${config.activityHoldMs} ms、ウォームアップ ${config.warmupMs} ms、` +
         `途絶 ${config.sensorTimeoutMs > 0 ? `${config.sensorTimeoutMs} ms` : '判定しない'}`,
     );
     console.log(`iPhone: 送信間隔 ${config.sendIntervalMs} ms、溜める時間 ${config.bufferMs} ms`);
