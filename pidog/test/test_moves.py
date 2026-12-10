@@ -181,6 +181,9 @@ class BusyDog:
     def speak(self, name: str, volume: int = 100) -> None:
         pass
 
+    def speak_block(self, name: str, volume: int = 100) -> None:
+        pass
+
     def legs_angle_calculation(self, coords):
         return [0.0] * 8
 
@@ -281,6 +284,9 @@ class SimulatedLegsDog:
     def speak(self, name: str, volume: int = 100) -> None:
         pass
 
+    def speak_block(self, name: str, volume: int = 100) -> None:
+        pass
+
     def legs_angle_calculation(self, coords):
         return [float(sum(coord)) for coord in coords] * 2
 
@@ -292,6 +298,7 @@ class SimulatedLegsDog:
 
 
 class MoveSettleTests(unittest.TestCase):
+    @mock.patch("moves.level3_rampage._POST_HOWL_PAUSE_SECONDS", 0)
     def test_frame_queued_right_after_return_is_executed(self) -> None:
         for move in ALL_MOVES:
             with self.subTest(move=move.__name__):
@@ -396,6 +403,11 @@ class FakeAngryDog:
             raise RuntimeError("audio failure")
         self.calls.append(("speak", name, volume))
 
+    def speak_block(self, name: str, volume: int = 100) -> None:
+        if self._fail_on_speak:
+            raise RuntimeError("audio failure")
+        self.calls.append(("speak_block", name, volume))
+
     def legs_angle_calculation(self, coords):
         return _flat(coords)
 
@@ -420,7 +432,7 @@ class FakeAngryDog:
 
 def _run_angry(move, dog: FakeAngryDog, loops: int, **kwargs) -> None:
     clock = FakeClock()
-    stop_event = LoopingStopEvent(loops, clock)
+    stop_event = LoopingStopEvent(loops + (move is rampage), clock)
     kwargs.setdefault("rng", random.Random(0))
     move(dog, stop_event, clock=clock, **kwargs)
 
@@ -445,7 +457,7 @@ class AngryMoveCommonTests(unittest.TestCase):
             with self.subTest(move=move.__name__):
                 dog = FakeAngryDog()
                 _run_angry(move, dog, loops=3)
-                self.assertEqual(dog.calls[0][:2], ("do_action", "stand"))
+                self.assertEqual(dog.of("do_action")[0][:2], ("do_action", "stand"))
                 self.assertEqual(len(dog.rgb_strip.modes), 1)
                 self.assertEqual(dog.body_stop_count, 1)
                 self.assertEqual(dog.settle_frames, [[[10.0] * 8]])
@@ -552,6 +564,30 @@ class BarkFiercelyTests(unittest.TestCase):
 
 
 class RampageTests(unittest.TestCase):
+    def test_howls_then_waits_two_seconds_before_moving(self) -> None:
+        dog = FakeAngryDog()
+        clock = FakeClock()
+
+        class RecordingStopEvent(LoopingStopEvent):
+            def wait(self, timeout: float | None = None) -> bool:
+                dog.calls.append(("wait", timeout))
+                return super().wait(timeout)
+
+        rampage(dog, RecordingStopEvent(2, clock), volume=70, clock=clock)
+        self.assertEqual(
+            dog.calls[:3],
+            [("speak_block", "howling", 70), ("wait", 2.0), ("do_action", "stand", 1, 80)],
+        )
+
+    def test_stopping_during_howl_pause_skips_rampage(self) -> None:
+        dog = FakeAngryDog()
+        clock = FakeClock()
+
+        rampage(dog, LoopingStopEvent(1, clock), clock=clock)
+
+        self.assertEqual(dog.calls, [("speak_block", "howling", 100)])
+        self.assertEqual(dog.body_stop_count, 1)
+
     def test_never_queues_locomotion(self) -> None:
         dog = FakeAngryDog()
         _run_angry(rampage, dog, loops=30)

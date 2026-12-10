@@ -1,7 +1,7 @@
 import random
 from threading import Event
 from time import monotonic
-from typing import Callable, Sequence
+from typing import Callable, Protocol, Sequence
 
 from ._common import (
     CROUCH_COORDS,
@@ -16,6 +16,7 @@ from ._common import (
 )
 
 _STAND_SPEED = 80
+_POST_HOWL_PAUSE_SECONDS = 2.0
 _LED = {"style": "boom", "color": "red", "bps": 3, "brightness": 1}
 
 # 脚先の座標 [前後, 高さ]（左前・右前・左後・右後）。立ち姿勢は actions_dictionary の stand と同じ。
@@ -32,6 +33,11 @@ _HEAD_SHAKE = [[40, 0, 0], [-40, 0, 0]]
 _HEAD_BARK = [[0, 0, 25], [0, 0, 0]]
 _BARKS = ("single_bark_1", "single_bark_2", "growl_1", "growl_2")
 _ANGRY = "angry"
+
+
+class RampageDevice(AngryDevice, Protocol):
+    def speak_block(self, name: str, volume: int = 100) -> bool | None:
+        ...
 
 
 def _build_leg_patterns(dog: AngryDevice) -> list[list[list[float]]]:
@@ -52,7 +58,7 @@ def _build_leg_patterns(dog: AngryDevice) -> list[list[list[float]]]:
 
 
 def rampage(
-    dog: AngryDevice,
+    dog: RampageDevice,
     stop_event: Event,
     *,
     bark_interval_seconds: tuple[float, float] = (0.4, 0.8),
@@ -70,7 +76,7 @@ def rampage(
 
     ``stop_event`` がセットされるまでブロックして動作を続ける（約束事は ``wag_and_wander`` と同じ）。
 
-    - 最初にLEDを赤の ``boom`` にして立ち上がる。
+    - 最初にLEDを赤の ``boom`` にして遠吠えし、鳴き終わってから2秒待って立ち上がる。
     - 脚：バッファが空になるたびに「前のめり2回」「前脚の足踏み」「左右の揺さぶり」からランダムに1つ積む。
     - 頭：空になるたびに左右へ激しく首を振る。吠えるときは首振りを打ち切って頭を上げ下げする。
     - 尾：空になるたびに ``wag_tail`` を補充して振り続ける。
@@ -92,8 +98,11 @@ def rampage(
     try:
         if stop_event.is_set():
             return
-        leg_patterns: Sequence[list[list[float]]] = _build_leg_patterns(dog)
         dog.rgb_strip.set_mode(**_LED)
+        dog.speak_block("howling", volume)
+        if stop_event.wait(_POST_HOWL_PAUSE_SECONDS):
+            return
+        leg_patterns: Sequence[list[list[float]]] = _build_leg_patterns(dog)
         dog.do_action("stand", speed=_STAND_SPEED)
         bark_timer = IntervalTimer(bark_interval_seconds, chooser, clock)
         angry_timer = IntervalTimer(angry_interval_seconds, chooser, clock, start_due=False)
