@@ -51,7 +51,9 @@ done
 # --- 設定の読み込み（環境変数 > pidog.env。引数は後で上書き）-----------------------
 # 呼び出し時の環境変数を、pidog.env で上書きされないように保存しておく
 env_url="${PIDOG_EVENT_API_BASE_URL-}"
-env_interval="${PIDOG_IDLING_INTERVAL_SECONDS-}"
+env_events0="${PIDOG_IDLING_EVENTS_LEVEL0-}"
+env_events1="${PIDOG_IDLING_EVENTS_LEVEL1-}"
+env_events2="${PIDOG_IDLING_EVENTS_LEVEL2-}"
 
 if [ -f "$DIR/pidog.env" ]; then
     set -a
@@ -64,7 +66,9 @@ else
 fi
 
 [ -n "$env_url" ] && PIDOG_EVENT_API_BASE_URL="$env_url"
-[ -n "$env_interval" ] && PIDOG_IDLING_INTERVAL_SECONDS="$env_interval"
+[ -n "$env_events0" ] && PIDOG_IDLING_EVENTS_LEVEL0="$env_events0"
+[ -n "$env_events1" ] && PIDOG_IDLING_EVENTS_LEVEL1="$env_events1"
+[ -n "$env_events2" ] && PIDOG_IDLING_EVENTS_LEVEL2="$env_events2"
 [ -n "$arg_url" ] && PIDOG_EVENT_API_BASE_URL="$arg_url"
 
 url="${PIDOG_EVENT_API_BASE_URL-}"
@@ -149,6 +153,12 @@ fi
 # --- 3. 起動 -----------------------------------------------------------------------
 # sudo は環境変数を引き継がないので、コマンドへ直接渡す
 cmd=(sudo "PIDOG_EVENT_API_BASE_URL=$url")
+for name in PIDOG_IDLING_EVENTS_LEVEL0 PIDOG_IDLING_EVENTS_LEVEL1 PIDOG_IDLING_EVENTS_LEVEL2; do
+    if [ -n "${!name-}" ]; then
+        cmd+=("$name=${!name}")
+    fi
+done
+# 廃止した変数が残っていたら、そのまま渡して main.py に警告を出させる
 if [ -n "${PIDOG_IDLING_INTERVAL_SECONDS-}" ]; then
     cmd+=("PIDOG_IDLING_INTERVAL_SECONDS=$PIDOG_IDLING_INTERVAL_SECONDS")
 fi

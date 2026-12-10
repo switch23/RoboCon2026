@@ -25,7 +25,7 @@ class ApiEventPoller:
         api_base_url: str,
         poll_interval_seconds: float = 1.0,
         request_timeout_seconds: float = 2.0,
-        idling_interval_seconds: float = 5.0,
+        idling_interval_seconds: float = 1.0,
         clock: Callable[[], float] = monotonic,
     ) -> None:
         if not isfinite(poll_interval_seconds) or poll_interval_seconds <= 0:

@@ -40,7 +40,7 @@ npm start
 | iPhoneの画面で「エラー」に「応答なし」が頻繁に出て、「未送信」が増え続ける | `PHONE_SEND_INTERVAL_MS` | 長くする（例：100 → 200）。1回の通信でまとめて送る量が増え、通信の回数が減る |
 | 通信が戻ったときに、古い動きでActiveになる | `PHONE_BUFFER_MS` | 短くする（例：2000 → 1000） |
 | 通信が少し途切れるだけで、判定が「判定中」に戻る | `PHONE_BUFFER_MS` | 長くする（例：2000 → 3000）。あわせて `WARMUP_MS` も見る |
-| 立ち止まってからLevel3になるまでが、長すぎる／短すぎる | PiDogの `PIDOG_IDLING_INTERVAL_SECONDS` | 下の「PiDog側」を参照 |
+| 立ち止まってからLevel3になるまでが、長すぎる／短すぎる。または、特定のレベルの滞在だけ変えたい | PiDogの `PIDOG_IDLING_EVENTS_LEVEL0`／`_LEVEL1`／`_LEVEL2` | 下の「PiDog側」を参照 |
 
 ## サーバ側（環境変数）
 
@@ -154,13 +154,17 @@ cd pidog
 `start.sh` は `sudo` に環境変数を直接渡すので、`export` が渡らない問題を気にする必要はありません。手で起動するときは、コマンドへ直接指定します（`sudo -E` は、`sudo` の設定によっては拒否されます）。起動時の表示が `Event API: http://<PC名>.local:8000` になっていれば、渡せています。
 
 ```bash
-sudo PIDOG_EVENT_API_BASE_URL=http://<PC名>.local:8000      PIDOG_IDLING_INTERVAL_SECONDS=5      python3 main.py
+sudo PIDOG_EVENT_API_BASE_URL=http://<PC名>.local:8000      PIDOG_IDLING_EVENTS_LEVEL0=5 PIDOG_IDLING_EVENTS_LEVEL1=5 PIDOG_IDLING_EVENTS_LEVEL2=5      python3 main.py
 ```
 
 | 環境変数 | 既定値 | 意味 |
 |---|---|---|
 | `PIDOG_EVENT_API_BASE_URL` | `http://localhost:8000`（未設定だと警告） | サーバの接続先。PiDogからは `localhost` でPCに届かないので、必ず指定する |
-| `PIDOG_IDLING_INTERVAL_SECONDS` | `5` | Idleが続いたとき、この間隔でレベルを1つ上げる（Level0 → 1 → 2 → 3）。0以下や数値でない値は、起動時にエラー |
+| `PIDOG_IDLING_EVENTS_LEVEL0` | `5` | Level0 → 1 に上がるまでの長さ。`IdlingEvent`の数で、1秒ごとに1つ積まれるので、数＝秒数。1以上の整数以外は、起動時にエラー |
+| `PIDOG_IDLING_EVENTS_LEVEL1` | `5` | Level1 → 2 に上がるまでの長さ。同上 |
+| `PIDOG_IDLING_EVENTS_LEVEL2` | `5` | Level2 → 3 に上がるまでの長さ。同上 |
+
+旧 `PIDOG_IDLING_INTERVAL_SECONDS` は廃止しました。設定が残っていると、起動時に警告が出ます（値は使われません）。
 
 `ApiEventPoller` の次の引数は、今もコードの変更が必要です。
 
@@ -170,6 +174,6 @@ sudo PIDOG_EVENT_API_BASE_URL=http://<PC名>.local:8000      PIDOG_IDLING_INTERV
 | `request_timeout_seconds` | `2.0` | サーバの応答を待つ時間 |
 
 - 立ち止まってからLevel3になるまでの時間は、およそ次の合計です。
-  - `idling_interval_seconds` × 3
+  - `PIDOG_IDLING_EVENTS_LEVEL0` ＋ `_LEVEL1` ＋ `_LEVEL2`（秒）
   - サーバの判定とポーリングの遅れ（数秒）
 - 既定値では、約17〜18秒になります。

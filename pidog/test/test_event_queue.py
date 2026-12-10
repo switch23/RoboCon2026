@@ -42,7 +42,7 @@ class EventQueueTests(unittest.TestCase):
 class ActivityEventProducerTests(unittest.TestCase):
     def test_emits_active_only_when_activity_state_changes(self) -> None:
         event_queue = EventQueue()
-        producer = ActivityEventProducer(event_queue)
+        producer = ActivityEventProducer(event_queue, idling_interval_seconds=5.0)
 
         producer.observe(True, timestamp=0)
         producer.observe(True, timestamp=1)
@@ -59,7 +59,7 @@ class ActivityEventProducerTests(unittest.TestCase):
 
     def test_emits_idling_event_at_each_five_second_threshold(self) -> None:
         event_queue = EventQueue()
-        producer = ActivityEventProducer(event_queue)
+        producer = ActivityEventProducer(event_queue, idling_interval_seconds=5.0)
 
         producer.observe(False, timestamp=0)
         producer.observe(False, timestamp=4.9)
@@ -74,7 +74,7 @@ class ActivityEventProducerTests(unittest.TestCase):
 
     def test_active_event_cancels_pending_idling_ticks(self) -> None:
         event_queue = EventQueue()
-        producer = ActivityEventProducer(event_queue)
+        producer = ActivityEventProducer(event_queue, idling_interval_seconds=5.0)
 
         producer.observe(False, timestamp=0)
         producer.observe(True, timestamp=12)
