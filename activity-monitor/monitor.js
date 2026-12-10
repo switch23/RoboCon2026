@@ -41,7 +41,7 @@ const stage=$('stage'), frame=$('slide-frame'), picture=$('slide-image'), monito
 const canvas=$('wave'),ctx=canvas.getContext('2d');
 const processor=new SignalProcessor();
 const STALE_MS=1500;
-const WAVE_WINDOW_MS=5000;
+const WAVE_WINDOW_MS=2500;
 let deck=[],index=0,points=[],lastSequence=null,lastArrival=0,lastT=0,forceGap=true;
 let serverConnected=false,activity=null;
 let demo=false,demoStart=0,nextDemoT=0,lastFrame=0,waveWidth=1,waveHeight=1;
