@@ -41,6 +41,7 @@ const stage=$('stage'), frame=$('slide-frame'), picture=$('slide-image'), monito
 const canvas=$('wave'),ctx=canvas.getContext('2d');
 const processor=new SignalProcessor();
 const STALE_MS=1500;
+const WAVE_WINDOW_MS=2500;
 let deck=[],index=0,points=[],lastSequence=null,lastArrival=0,lastT=0,forceGap=true;
 let serverConnected=false,activity=null;
 let demo=false,demoStart=0,nextDemoT=0,lastFrame=0,waveWidth=1,waveHeight=1;
@@ -173,14 +174,14 @@ function draw(now){
  }
  for(let i=0;i<=10;i++){
   const x=pad.l+i*w/10;ctx.strokeStyle='#20353b';ctx.beginPath();ctx.moveTo(x,pad.t);ctx.lineTo(x,waveHeight-pad.b);ctx.stroke();
-  if(i%2===0){ctx.textAlign=i===0?'left':i===10?'right':'center';ctx.textBaseline='top';ctx.fillText(i===10?'NOW':`${i-10}s`,x,waveHeight-pad.b+7);}
+  if(i%2===0){ctx.textAlign=i===0?'left':i===10?'right':'center';ctx.textBaseline='top';ctx.fillText(i===10?'NOW':`${(i-10)*WAVE_WINDOW_MS/10000}s`,x,waveHeight-pad.b+7);}
  }
- const end=demo?now-demoStart:lastT+(lastArrival?now-lastArrival:0);const start=end-10000;
+ const end=demo?now-demoStart:lastT+(lastArrival?now-lastArrival:0);const start=end-WAVE_WINDOW_MS;
  ctx.save();ctx.beginPath();ctx.rect(pad.l,pad.t,w,h);ctx.clip();ctx.beginPath();
  let prev=null;
  for(const point of points){
   if(point.t<start-400||point.t>end)continue;
-  const x=pad.l+(point.t-start)/10000*w,y=yOf(point.centered);
+  const x=pad.l+(point.t-start)/WAVE_WINDOW_MS*w,y=yOf(point.centered);
   if(!prev||point.gap||point.t-prev.t>400)ctx.moveTo(x,y);else ctx.lineTo(x,y);prev=point;
  }
  ctx.strokeStyle=demo?'#eaba7e':'#8ce7be';ctx.lineWidth=small?1.7:2.4;ctx.lineJoin='round';ctx.stroke();ctx.restore();
