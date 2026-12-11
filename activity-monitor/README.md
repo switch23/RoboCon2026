@@ -1,8 +1,9 @@
 # INNU 発表スライド兼加速度モニター（画面のみ）
 
 既存の `monitor.html` を発表スライドに拡張した画面です。
-先頭に接続ガイド（1ページ目）、続いて9枚の通常スライド、8ページ目の全面モニター、9ページ目の下部モニターを切り替えます。
-接続ガイドはリハーサル用で、本番は2ページ目から始めます。ページ番号（`#N`）は接続ガイドの分だけ1つずれます。
+先頭に接続ガイドを置き、その後に「完成版.pptx」の27枚を表示します。
+PiDogを紹介するスライド21の直後に、実演用の全面ライブモニター（HTMLの23ページ目）を挿入しています。
+接続ガイドはリハーサル用で、本番は2ページ目から始めます。
 
 接続ガイドは画像ではなくHTMLで、QRコード2つ（①証明書、②`/phone`）と手順を表示します。
 URLとQRコードはサーバが `/presenter/setup-data.js` で渡します（`slides-data.js` と同じ形のスクリプトです）。
@@ -17,6 +18,7 @@ URLとQRコードはサーバが `/presenter/setup-data.js` で渡します（`s
 - `style.css`: 共通スライドとモニターのスタイル
 - `slides-data.js`: ページの順序・タイトル・画像パス
 - `assets/slide-*.png`: 2倍解像度で書き出したスライド画像
+- `assets/slide-27-dog-*.gif`: 最終ページでスライド画像に重ねて再生するGIF
 - `signal.mjs`: 既存の3軸合成と基線除去。サーバーからも参照されるため、この変更では編集していません
 - `build-monitor.mjs`: `signal.mjs` と `monitor.mjs` から `monitor.js` を生成する小さなビルドスクリプト
 
@@ -33,7 +35,7 @@ Home / Endは最初／最後、Fまたは「全画面」で全画面表示を切
 ## サーバー側との境界
 
 サーバ（`server/`）が `http://<PC名>.local:8000/presenter/` でこのフォルダを配信します。
-配信するのは `monitor.html`、`monitor.js`、`style.css`、`slides-data.js`、`assets/*.png` だけです。
+配信するのは `monitor.html`、`monitor.js`、`style.css`、`slides-data.js` と `assets/` 内のPNG・GIFです。
 `monitor.js` を作り直したら、サーバを再起動してください（起動時にファイルを読みます）。
 この画面は加速度から歩行判定を生成せず、サーバーの結果を表示します。
 

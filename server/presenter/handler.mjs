@@ -7,7 +7,7 @@ import { createSetupScript } from './setup-info.mjs';
 //   /presenter/         monitor.html
 //   /presenter/<file>   monitor.js, style.css, slides-data.js
 //   /presenter/setup-data.js      接続ガイドページのURLとQR（setupInfo() から毎回作る）
-//   /presenter/assets/<file>.png  スライド画像
+//   /presenter/assets/<file>      スライド画像（PNG・GIF）
 // 配信するファイルは起動時に決めた一覧に限る（リクエストのパスからファイルのパスを作らない）。
 // monitor.mjs、signal.mjs、build-monitor.mjs などの編集元は配信しない。
 const ROOT = new URL('../../activity-monitor/', import.meta.url);
@@ -20,8 +20,8 @@ const FILES = [
 
 function listAssets(root) {
   return readdirSync(new URL('assets/', root))
-    .filter((name) => /^[\w.-]+\.png$/.test(name))
-    .map((name) => [`assets/${name}`, 'image/png']);
+    .filter((name) => /^[\w.-]+\.(png|gif)$/.test(name))
+    .map((name) => [`assets/${name}`, name.endsWith('.gif') ? 'image/gif' : 'image/png']);
 }
 
 // setupInfo: () => ({ setupUrl, phoneUrl }) | null。ポートは待ち受けてから決まるので、関数で受ける。

@@ -37,6 +37,8 @@ test('serves scripts, styles and slide images with the right types', async (t) =
     ['slides-data.js', 'text/javascript; charset=utf-8'],
     ['style.css', 'text/css; charset=utf-8'],
     ['assets/slide-01.png', 'image/png'],
+    ['assets/slide-27-dog-7.gif', 'image/gif'],
+    ['assets/slide-27-dog-8.gif', 'image/gif'],
   ]) {
     const response = await fetch(`${url}/presenter/${path}`);
     assert.equal(response.status, 200, path);

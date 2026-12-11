@@ -38,11 +38,13 @@ function demoSample(t) {
 
 const $=id=>document.getElementById(id);
 const stage=$('stage'), frame=$('slide-frame'), picture=$('slide-image'), monitor=$('monitor'), setup=$('setup');
+const animations=$('slide-animations');
 const canvas=$('wave'),ctx=canvas.getContext('2d');
 const processor=new SignalProcessor();
 const STALE_MS=1500;
 const WAVE_WINDOW_MS=2500;
 let deck=[],index=0,points=[],lastSequence=null,lastArrival=0,lastT=0,forceGap=true;
+let displayedSlide;
 let serverConnected=false,activity=null;
 let demo=false,demoStart=0,nextDemoT=0,lastFrame=0,waveWidth=1,waveHeight=1;
 const fileMode=location.protocol==='file:';
@@ -63,7 +65,26 @@ function show(next,{hash=true}={}){
  index=Math.max(0,Math.min(deck.length-1,next));
  const slide=deck[index];if(!slide)return;
  const full=slide.kind==='monitor',embedded=slide.kind==='slide-monitor',guide=slide.kind==='setup';
- if(!full&&!guide){picture.src=slide.image;picture.alt=slide.title;}
+ if(slide!==displayedSlide){
+  if(!full&&!guide){picture.src=slide.image;picture.alt=slide.title;}
+  animations.replaceChildren(...(slide.animations ?? []).map(({image,alt,left,top,width,height,crop})=>{
+   const clip=document.createElement('div');
+   Object.assign(clip.style,{left:left+'%',top:top+'%',width:width+'%',height:height+'%'});
+   const animation=document.createElement('img');
+   animation.src=image;
+   animation.alt=alt;
+   animation.draggable=false;
+   const {left:cropLeft=0,top:cropTop=0,right=0,bottom=0}=crop ?? {};
+   const visibleWidth=100-cropLeft-right,visibleHeight=100-cropTop-bottom;
+   Object.assign(animation.style,{
+    left:(-100*cropLeft/visibleWidth)+'%',top:(-100*cropTop/visibleHeight)+'%',
+    width:(10000/visibleWidth)+'%',height:(10000/visibleHeight)+'%',
+   });
+   clip.append(animation);
+   return clip;
+  }));
+  displayedSlide=slide;
+ }
  frame.hidden=full||guide;
  setup.hidden=!guide;
  monitor.hidden=!full&&!embedded;
