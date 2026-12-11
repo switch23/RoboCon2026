@@ -5,3 +5,18 @@
 @media(prefers-reduced-motion:reduce){.dog *{animation:none!important}#progress{transition:none}}
 #setup[hidden]{display:none!important}#setup{position:absolute;inset:0;background:#fdfaf6;color:#1f2c8f;cursor:pointer;container-type:size;display:flex;flex-direction:column;padding:4cqh 5cqw;gap:3cqh}.setup-header{display:flex;align-items:baseline;gap:3cqw;flex-wrap:wrap}#setup .eyebrow{color:#657080;font-size:max(11px,1.1cqw)}#setup h1{margin:0;font-size:max(22px,3.6cqw);font-weight:700}.setup-note{margin-left:auto;font-size:max(12px,1.3cqw);color:#a8601e;background:#f5d7ce;border-radius:2em;padding:.3em 1em}.setup-body{flex:1;min-height:0;display:grid;grid-template-columns:auto auto minmax(0,1fr);gap:3cqw;align-items:center}.qr-card{margin:0;display:flex;flex-direction:column;align-items:center;gap:1.2cqh;min-width:0}.qr-card figcaption{font-size:max(14px,1.9cqw);font-weight:700;display:flex;align-items:baseline;gap:.5em}.qr-card figcaption b{font-size:1.3em}.qr-card small{font-size:.65em;font-weight:400;color:#657080;border:1px solid #657080;border-radius:2em;padding:0 .7em}.qr{width:min(25cqw,58cqh);aspect-ratio:1;background:#fff;border:1px solid #1f2c8f22;border-radius:8px;display:grid;place-items:center;overflow:hidden}.qr svg{display:block;width:100%;height:100%}.qr-missing{font-size:max(11px,1.2cqw);color:#657080;text-align:center;padding:1em}.qr-card code,#step-pidog{font-family:Consolas,"Cascadia Mono",monospace;font-size:max(10px,1.05cqw);color:#1f2c8f;word-break:break-all;text-align:center}.setup-steps{margin:0;padding-left:1.4em;display:flex;flex-direction:column;gap:2.2cqh;font-size:max(12px,1.75cqw);line-height:1.45;color:#263050}.setup-steps li::marker{font-weight:700;color:#1f2c8f}.setup-steps #step-pidog{display:block;margin-top:.3em;text-align:left;background:#e7e6e6;border-radius:6px;padding:.3em .6em}@media(max-width:700px){.setup-body{grid-template-columns:1fr 1fr;align-content:start}.setup-steps{grid-column:1/-1}.qr{width:min(40cqw,30cqh)}}
 #slide-animations{position:absolute;inset:0;pointer-events:none}#slide-animations>div{position:absolute;overflow:hidden}#slide-animations img{position:absolute;-webkit-user-drag:none}
+
+/* Keep the embedded monitor in the slide's coordinate system, including its contents. */
+#monitor.embedded{padding:calc(14 * var(--monitor-unit)) calc(24 * var(--monitor-unit))!important;overflow:hidden;box-shadow:0 0 0 calc(2 * var(--monitor-unit)) var(--ink)}
+#monitor.embedded .monitor-content{gap:calc(24 * var(--monitor-unit))}
+#monitor.embedded .wave-heading{padding-bottom:calc(4 * var(--monitor-unit))}
+#monitor.embedded .wave-heading h2{font-size:calc(19 * var(--monitor-unit))}
+#monitor.embedded #source-label{font-size:calc(12 * var(--monitor-unit))}
+#monitor.embedded .wave-footer{font-size:calc(11 * var(--monitor-unit));padding-top:calc(3 * var(--monitor-unit))}
+#monitor.embedded .human-panel{padding-left:calc(15 * var(--monitor-unit))}
+#monitor.embedded .human-panel .eyebrow{font-size:calc(16 * var(--monitor-unit))}
+#monitor.embedded #human-state{font-size:calc(34 * var(--monitor-unit));margin-top:calc(7 * var(--monitor-unit))}
+#monitor.embedded .dog{width:calc(110 * var(--monitor-unit));max-height:none;overflow:visible}
+#monitor.embedded #empty-wave{gap:calc(5 * var(--monitor-unit));padding:calc(6 * var(--monitor-unit))}
+#monitor.embedded #empty-wave strong{font-size:calc(15 * var(--monitor-unit))}
+#monitor.embedded #empty-wave span{font-size:calc(12 * var(--monitor-unit))}

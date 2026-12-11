@@ -23,7 +23,8 @@ function fit(){
  frame.style.width=width+'px';frame.style.height=height+'px';
  if(deck[index]?.kind==='slide-monitor'){
   const region=deck[index].monitorRegion??{left:5,top:397/720*100,width:90,height:241/720*100};
-  Object.assign(monitor.style,{left:((box.width-width)/2+width*region.left/100)+'px',top:((box.height-height)/2+height*region.top/100)+'px',width:(width*region.width/100)+'px',height:(height*region.height/100)+'px'});
+  Object.assign(monitor.style,{left:region.left+'%',top:region.top+'%',width:region.width+'%',height:region.height+'%'});
+  monitor.style.setProperty('--monitor-unit',(width/1280)+'px');
  }
 }
 function show(next,{hash=true}={}){
@@ -55,6 +56,8 @@ function show(next,{hash=true}={}){
  monitor.hidden=!full&&!embedded;
  monitor.classList.toggle('embedded',embedded);
  monitor.removeAttribute('style');
+ const monitorParent=embedded?frame:stage;
+ if(monitor.parentElement!==monitorParent)monitorParent.append(monitor);
  document.body.classList.toggle('monitor-page',full);
  document.body.classList.toggle('setup-page',guide);
  $('previous').disabled=index===0;$('next').disabled=index===deck.length-1;
