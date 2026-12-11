@@ -120,12 +120,14 @@ globalThis.INNU_SLIDES = {
     {
       "title": "なんでも作れる時代に何を作るか",
       "image": "./assets/slide-22.png",
-      "kind": "slide"
+      "kind": "slide-monitor",
+      "monitorRegion": { "left": 7.45, "top": 64.75, "width": 85.075, "height": 27.325 }
     },
     {
       "title": "シンギュラリティの、その先に",
       "image": "./assets/slide-23.png",
-      "kind": "slide"
+      "kind": "slide-monitor",
+      "monitorRegion": { "left": 7.45, "top": 64.75, "width": 85.075, "height": 27.325 }
     },
     {
       "title": "シンギュラリティの、その先に",
